@@ -6,7 +6,7 @@ It adds a **Stage plan** tab to each project and a **Floor plan** tab to each lo
 
 ## What it shows
 
-- **App pages** (`manifest.pages`): a React and Mantine app, built with Vite into `dist/`, shown in a sandboxed frame. It runs in the browser, and has no network: everything goes through the page bridge (`src/bridge.ts`, `@adamrms/app-bridge`).
+- **App pages** (`manifest.pages`): a React and Mantine app, built with Vite into `dist/`, shown in a sandboxed frame. It runs in the browser, and has no network: everything goes through the page bridge (`@adam-rms/app-bridge`).
 - **Files on records:** each plan is a JSON file on the project, saved with `ifVersion`, so it never writes over someone else's change. A floor plan is an image and a JSON file on the location. A project's page reads its venue's files with `files.list({ on: "venue" })` (`src/data.ts`).
 - **The App's own data and each member's:** which asset types are Tour Stage parts is shared by the organisation (`storage.app`). Grid size and "Plan beyond our stock" are each member's own (`storage.member`).
 - **Calling functions as the member:** `asset-types.list`, `availability.check` for what's free during the project, and `project-lines.add` to put the parts on the project.

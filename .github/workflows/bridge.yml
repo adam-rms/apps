@@ -1,0 +1,45 @@
+name: Bridge
+
+# Publishes @adam-rms/app-bridge to npm when packages/bridge changes on main and its version is one
+# npm doesn't have yet. It uses npm's trusted publishing: npm checks this workflow's GitHub
+# identity, so no npm token is stored anywhere, and each version records the commit it came from.
+on:
+  push:
+    branches: [main]
+    paths: [packages/bridge/**]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish to npm
+    runs-on: ubuntu-24.04
+    # One publish at a time, in order.
+    concurrency:
+      group: bridge-publish
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      # Lets npm check who's publishing (trusted publishing and provenance).
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      # Trusted publishing needs npm 11.5.1 or later.
+      - run: npm install -g npm@^11.5.1
+      - name: Publish the version in package.json, unless npm already has it
+        working-directory: packages/bridge
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if npm view "@adam-rms/app-bridge@$version" version >/dev/null 2>&1; then
+            echo "$version is already on npm, so there's nothing to publish."
+            exit 0
+          fi
+          npm publish

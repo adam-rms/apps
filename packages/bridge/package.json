@@ -1,8 +1,8 @@
 {
-  "name": "@adamrms/app-bridge",
+  "name": "@adam-rms/app-bridge",
   "version": "1.0.0",
-  "private": true,
-  "description": "The bridge an App page uses to talk to AdamRMS. A copy of https://adam-rms.com/app-pages/adamrms-app.js.",
+  "description": "Lets an AdamRMS App page talk to AdamRMS: call functions, keep data and files, and open links, as the member using it.",
+  "license": "MIT",
   "type": "module",
   "main": "adamrms-app.js",
   "types": "adamrms-app.d.ts",
@@ -12,5 +12,24 @@
       "default": "./adamrms-app.js"
     }
   },
-  "license": "MIT"
+  "files": [
+    "adamrms-app.js",
+    "adamrms-app.d.ts",
+    "README.md",
+    "LICENSE"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/adam-rms/apps.git",
+    "directory": "packages/bridge"
+  },
+  "homepage": "https://github.com/adam-rms/apps/tree/main/packages/bridge#readme",
+  "keywords": [
+    "adamrms",
+    "app"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
 }
