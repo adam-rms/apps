@@ -37,6 +37,8 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      # What npm would get, so a broken package fails here, not when it's published.
+      - run: npm pack --dry-run --workspace packages/bridge
       - name: Check what merging would publish
         if: github.event_name == 'pull_request'
         env:

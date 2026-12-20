@@ -60,7 +60,7 @@ apps/<name>/          One App. Its folder name is usually its key.
   package.json        Its version (major.minor only: see Versioning) and its own dependencies.
   src/                Its code. The handler file is one ES module with no imports.
   test/               Its tests, run by the root Vitest.
-packages/bridge/      @adamrms/app-bridge, the bridge App pages talk to AdamRMS through.
+packages/bridge/      @adam-rms/app-bridge, the bridge App pages talk to AdamRMS through. Published to npm.
 test/                 Fixtures shared by the Apps' tests.
 scripts/release.mjs   Publishes the Apps to AdamRMS.
 ```
@@ -73,12 +73,17 @@ An App is a manifest and one ES module of handlers, and optionally pages. AdamRM
 
 - **Handlers** (`app.json`'s `code` file) are exported functions AdamRMS runs as `handler(event, ctx)`: for hooks, panels, panel actions, webhooks and schedules. They run in a sandbox with no imports. They call AdamRMS as `adamrms.<function_name>(input)`, such as `adamrms.invoices_get({ uuid })` for `invoices.get`, call the web with `fetch` (only to the manifest's `egress` hosts), and keep data with `ctx.storage`.
 - **Panels** are trees of components (text, tables, buttons, forms) a handler returns. AdamRMS draws them. An App never sends HTML.
-- **Pages** (`manifest.pages`) are the App's own browser code, shown as a tab on a record in a sandboxed frame with no network, cookies or storage. They reach AdamRMS only through `@adamrms/app-bridge`, and everything they do acts for the member using them, limited to what the App was approved for. Build them into `dist/` as static files: everything must be in the bundle, since a page can't fetch anything.
+- **Pages** (`manifest.pages`) are the App's own browser code, shown as a tab on a record in a sandboxed frame with no network, cookies or storage. They reach AdamRMS only through `@adam-rms/app-bridge`, and everything they do acts for the member using them, limited to what the App was approved for. Build them into `dist/` as static files: everything must be in the bundle, since a page can't fetch anything.
 - **The manifest** lists what the App may do: permissions, functions, hosts, hooks, panels, pages and settings. Ask for the least that works.
 
 ### The bridge
 
-`packages/bridge/adamrms-app.js` is a copy of the bridge AdamRMS serves at https://adam-rms.com/app-pages/adamrms-app.js. AdamRMS only ever adds to it, so an App built against an older copy keeps working. Copy the new file here when an App needs a method AdamRMS has added, once that's in production, and keep `adamrms-app.d.ts` in step. Each App types the parts it uses itself, as the stage planner's `src/bridge.ts` does.
+`packages/bridge` is `@adam-rms/app-bridge`, the bridge every App page uses, AdamRMS's own and everyone else's. This is its only source: it's published to npm from here, and AdamRMS takes it from npm too, so it can serve a copy at https://adam-rms.com/app-pages/adamrms-app.js.
+
+- **It only ever gains.** Add methods, and fields to what they take and return. Never rename or remove a method, change what one returns, or make an optional argument required. Every installed App keeps the copy it was built with, so each one must keep working against every later AdamRMS. A breaking change needs a new method name.
+- **A new method needs AdamRMS first.** AdamRMS has to answer it before a page can use it. So it's made in AdamRMS, by its maintainers, and released there before the method is added here. Until then a page calling it gets an error.
+- **Keep the types in step.** `adamrms-app.d.ts` describes every method: change it in the same commit as `adamrms-app.js`, and say what each new field means.
+- **Publishing:** raise the version in `packages/bridge/package.json` (the minor for a new method, the patch for a fix) and merge. `.github/workflows/bridge.yml` publishes any version npm doesn't have yet, with npm's trusted publishing, so no token is involved. The Apps here use it from the workspace, so they get a change straight away.
 
 ## Versioning and publishing
 

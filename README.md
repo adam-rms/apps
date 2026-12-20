@@ -17,7 +17,7 @@ An App is a manifest, saying what it may do, and one JavaScript module of handle
 
 - [Apps, in the user guide](https://adam-rms.com/en/user-guide/apps): what an App can do, and how organisations install and approve one.
 - [The API reference](https://adam-rms.com/en/api): every function an App can call, with its input, output and the permission it needs.
-- [The page bridge](packages/bridge/adamrms-app.js): what an App page uses to talk to AdamRMS.
+- [`@adam-rms/app-bridge`](packages/bridge): what an App page uses to talk to AdamRMS, on npm.
 
 Every App here starts from the same folder:
 
