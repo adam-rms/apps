@@ -1,6 +1,6 @@
 {
   "name": "@adam-rms/app-bridge",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Lets an AdamRMS App page talk to AdamRMS: call functions, keep data and files, and open links, as the member using it.",
   "license": "MIT",
   "type": "module",
