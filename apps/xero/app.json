@@ -1,0 +1,47 @@
+{
+  "key": "xero",
+  "name": "Xero",
+  "description": "Sends each invoice and credit note to Xero when it's issued, with one line for each VAT rate. Connect it to your Xero organisation on the App's page.",
+  "code": "src/index.js",
+  "manifest": {
+    "permissions": ["INVOICES.VIEW"],
+    "functions": ["invoices.get"],
+    "egress": ["api.xero.com"],
+    "connection": {
+      "provider": "xero"
+    },
+    "settings": {
+      "accountCode": {
+        "type": "string",
+        "description": "The Xero sales account to book invoices to, such as 200 for Sales.",
+        "required": true
+      },
+      "approve": {
+        "type": "boolean",
+        "description": "Approve invoices in Xero as they arrive. Leave it off to check them as drafts first.",
+        "required": false
+      }
+    },
+    "hooks": [
+      {
+        "on": "invoices.issue",
+        "phase": "after",
+        "handler": "onIssued"
+      },
+      {
+        "on": "invoices.credit",
+        "phase": "after",
+        "handler": "onIssued"
+      }
+    ],
+    "ui": [
+      {
+        "slot": "invoice.panel",
+        "title": "Xero",
+        "handler": "invoicePanel",
+        "actions": ["sendNow"],
+        "permission": "INVOICES.ISSUE"
+      }
+    ]
+  }
+}

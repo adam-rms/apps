@@ -1,0 +1,42 @@
+{
+  "key": "quickbooks",
+  "name": "QuickBooks Online",
+  "description": "Sends each invoice and credit note to QuickBooks Online when it's issued, with one line for each VAT rate. Connect it to your QuickBooks company on the App's page.",
+  "code": "src/index.js",
+  "manifest": {
+    "permissions": ["INVOICES.VIEW"],
+    "functions": ["invoices.get"],
+    "egress": ["quickbooks.api.intuit.com"],
+    "connection": {
+      "provider": "quickbooks"
+    },
+    "settings": {
+      "item": {
+        "type": "string",
+        "description": "The QuickBooks product or service to book invoices to, such as Hire.",
+        "required": true
+      }
+    },
+    "hooks": [
+      {
+        "on": "invoices.issue",
+        "phase": "after",
+        "handler": "onIssued"
+      },
+      {
+        "on": "invoices.credit",
+        "phase": "after",
+        "handler": "onIssued"
+      }
+    ],
+    "ui": [
+      {
+        "slot": "invoice.panel",
+        "title": "QuickBooks",
+        "handler": "invoicePanel",
+        "actions": ["sendNow"],
+        "permission": "INVOICES.ISSUE"
+      }
+    ]
+  }
+}

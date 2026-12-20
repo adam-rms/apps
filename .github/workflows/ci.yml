@@ -1,0 +1,74 @@
+name: CI
+
+# Every pull request is checked, and shows what merging it would publish. Every push to main
+# publishes the Apps that changed to AdamRMS's marketplace (scripts/release.mjs).
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The release version's patch is the number of commits.
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run format:check
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Check what merging would publish
+        if: github.event_name == 'pull_request'
+        env:
+          ADAMRMS_URL: ${{ vars.ADAMRMS_URL }}
+          ADAMRMS_PUBLISH_TOKEN: ${{ secrets.ADAMRMS_PUBLISH_TOKEN }}
+        run: npm run release -- --dry-run
+
+  publish:
+    name: Publish
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    # Add protection rules to this environment to have a person approve each publish.
+    environment: production
+    # One publish at a time, in order.
+    concurrency:
+      group: publish
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Publish the Apps that changed
+        env:
+          ADAMRMS_URL: ${{ vars.ADAMRMS_URL }}
+          ADAMRMS_PUBLISH_TOKEN: ${{ secrets.ADAMRMS_PUBLISH_TOKEN }}
+        run: |
+          # Until the token is set up (README.md, "Publishing"), there's nothing to publish with.
+          if [ -z "$ADAMRMS_PUBLISH_TOKEN" ]; then
+            echo "::warning::ADAMRMS_PUBLISH_TOKEN isn't set, so nothing was published."
+            exit 0
+          fi
+          npm run release

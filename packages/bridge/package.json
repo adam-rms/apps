@@ -1,0 +1,16 @@
+{
+  "name": "@adamrms/app-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The bridge an App page uses to talk to AdamRMS. A copy of https://adam-rms.com/app-pages/adamrms-app.js.",
+  "type": "module",
+  "main": "adamrms-app.js",
+  "types": "adamrms-app.d.ts",
+  "exports": {
+    ".": {
+      "types": "./adamrms-app.d.ts",
+      "default": "./adamrms-app.js"
+    }
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,30 @@
+version: 2
+
+# One pull request a week holds every version update: the npm packages of every App and the GitHub
+# Actions together. Each merge republishes the Apps whose built files it changed, so batching
+# them keeps the version history readable.
+#
+# Security updates don't wait for Monday, and each arrives as its own pull request.
+multi-ecosystem-groups:
+  dependencies:
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 1
+
+updates:
+  - package-ecosystem: npm
+    # The root lockfile covers every workspace in apps/ and packages/.
+    directory: /
+    patterns: ["*"]
+    multi-ecosystem-group: dependencies
+    # Major versions are bumped by hand, since they usually need code changes. This only applies to
+    # version updates: a security fix still arrives when it needs a major version.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    patterns: ["*"]
+    multi-ecosystem-group: dependencies

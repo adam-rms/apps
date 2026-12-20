@@ -1,0 +1,8 @@
+{
+  "name": "@adamrms-apps/quickbooks",
+  "version": "1.0.0",
+  "private": true,
+  "description": "QuickBooks Online, one of AdamRMS's own Apps.",
+  "license": "MIT",
+  "type": "module"
+}

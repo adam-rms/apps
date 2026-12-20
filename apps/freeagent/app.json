@@ -1,0 +1,42 @@
+{
+  "key": "freeagent",
+  "name": "FreeAgent",
+  "description": "Sends each invoice and credit note to FreeAgent when it's issued, with one line for each VAT rate. Connect it to your FreeAgent account on the App's page.",
+  "code": "src/index.js",
+  "manifest": {
+    "permissions": ["INVOICES.VIEW"],
+    "functions": ["invoices.get"],
+    "egress": ["api.freeagent.com"],
+    "connection": {
+      "provider": "freeagent"
+    },
+    "settings": {
+      "markAsSent": {
+        "type": "boolean",
+        "description": "Mark invoices as sent in FreeAgent as they arrive. Leave it off to check them as drafts first.",
+        "required": false
+      }
+    },
+    "hooks": [
+      {
+        "on": "invoices.issue",
+        "phase": "after",
+        "handler": "onIssued"
+      },
+      {
+        "on": "invoices.credit",
+        "phase": "after",
+        "handler": "onIssued"
+      }
+    ],
+    "ui": [
+      {
+        "slot": "invoice.panel",
+        "title": "FreeAgent",
+        "handler": "invoicePanel",
+        "actions": ["sendNow"],
+        "permission": "INVOICES.ISSUE"
+      }
+    ]
+  }
+}

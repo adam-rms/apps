@@ -1,0 +1,8 @@
+{
+  "name": "@adamrms-apps/xero",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Xero, one of AdamRMS's own Apps.",
+  "license": "MIT",
+  "type": "module"
+}

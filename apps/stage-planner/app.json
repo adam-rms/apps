@@ -1,0 +1,56 @@
+{
+  "key": "stage-planner",
+  "name": "Stage planner",
+  "description": "Plans a Stairville Tour Stage deck on each project, from the platforms, legs and handrails in your stock, on the venue's floor plan. It checks for open edges, prints a build sheet and adds the parts to the project.",
+  "code": "src/handlers.js",
+  "pages": "dist",
+  "manifest": {
+    "permissions": [
+      "PROJECTS.VIEW",
+      "PROJECTS.UPDATE",
+      "PROJECT_ASSETS.UPDATE",
+      "ASSETS.VIEW",
+      "ASSET_TYPES.VIEW",
+      "LOCATIONS.VIEW",
+      "LOCATIONS.UPDATE",
+      "ORGANISATION_FILES.VIEW",
+      "ORGANISATION_FILES.CREATE",
+      "ORGANISATION_FILES.UPDATE",
+      "ORGANISATION_FILES.DELETE"
+    ],
+    "functions": [
+      "asset-types.list",
+      "availability.check",
+      "project-lines.add"
+    ],
+    "egress": [],
+    "pages": [
+      {
+        "name": "plan",
+        "title": "Stage plan",
+        "record": "project",
+        "entry": "index.html",
+        "functions": [
+          "asset-types.list",
+          "availability.check",
+          "project-lines.add"
+        ],
+        "storage": {
+          "app": "read-write",
+          "member": "read-write",
+          "files": "read-write",
+          "venueFiles": "read"
+        }
+      },
+      {
+        "name": "floor-plan",
+        "title": "Floor plan",
+        "record": "location",
+        "entry": "index.html",
+        "storage": {
+          "files": "read-write"
+        }
+      }
+    ]
+  }
+}
