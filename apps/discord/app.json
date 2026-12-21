@@ -1,0 +1,93 @@
+{
+  "key": "discord",
+  "name": "Discord",
+  "description": "Posts changes to a Discord channel, such as a project's new status or a maintenance job being repaired. Choose Post to Discord on a project, client, location, maintenance job, asset or asset type, and the channel hears what a member watching it would.",
+  "code": "src/index.js",
+  "manifest": {
+    "permissions": [
+      "PROJECTS.VIEW",
+      "CLIENTS.VIEW",
+      "LOCATIONS.VIEW",
+      "MAINTENANCE_JOBS.VIEW",
+      "ASSETS.VIEW",
+      "ASSET_TYPES.VIEW"
+    ],
+    "functions": [
+      "watches.add",
+      "watches.remove",
+      "watches.add-new",
+      "watches.remove-new",
+      "watches.watchers",
+      "notifications.list",
+      "notifications.mark-read"
+    ],
+    "egress": ["discord.com", "discordapp.com"],
+    "settings": {
+      "webhookUrl": {
+        "type": "string",
+        "description": "The channel's webhook address. In Discord, open the channel's settings, then Integrations, then Webhooks. It starts with https://discord.com/api/webhooks/",
+        "required": true
+      },
+      "watchNewProjects": {
+        "type": "boolean",
+        "description": "Post each new project when it's created, and changes to it after that, as if Post to Discord was chosen on it.",
+        "required": false
+      },
+      "watchNewMaintenanceJobs": {
+        "type": "boolean",
+        "description": "Post each new maintenance job when it's created, and changes to it after that, as if Post to Discord was chosen on it.",
+        "required": false
+      }
+    },
+    "schedules": [
+      {
+        "handler": "postUpdates",
+        "everyMinutes": 5
+      }
+    ],
+    "ui": [
+      {
+        "slot": "project.panel",
+        "title": "Discord",
+        "handler": "recordPanel",
+        "actions": ["startPosting", "stopPosting"],
+        "permission": "PROJECTS.UPDATE"
+      },
+      {
+        "slot": "client.panel",
+        "title": "Discord",
+        "handler": "recordPanel",
+        "actions": ["startPosting", "stopPosting"],
+        "permission": "CLIENTS.UPDATE"
+      },
+      {
+        "slot": "location.panel",
+        "title": "Discord",
+        "handler": "recordPanel",
+        "actions": ["startPosting", "stopPosting"],
+        "permission": "LOCATIONS.UPDATE"
+      },
+      {
+        "slot": "maintenance-job.panel",
+        "title": "Discord",
+        "handler": "recordPanel",
+        "actions": ["startPosting", "stopPosting"],
+        "permission": "MAINTENANCE_JOBS.UPDATE"
+      },
+      {
+        "slot": "asset.panel",
+        "title": "Discord",
+        "handler": "recordPanel",
+        "actions": ["startPosting", "stopPosting"],
+        "permission": "ASSETS.UPDATE"
+      },
+      {
+        "slot": "asset-type.panel",
+        "title": "Discord",
+        "handler": "recordPanel",
+        "actions": ["startPosting", "stopPosting"],
+        "permission": "ASSET_TYPES.UPDATE"
+      }
+    ]
+  }
+}
