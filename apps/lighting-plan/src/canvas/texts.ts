@@ -3,7 +3,7 @@
 // the same places the drawing uses.
 import { labelText } from "./cells";
 import { labelOffset, movedLabels } from "./labelPlaces";
-import type { LabelSlot, PlanDocument, Point, Position } from "../model";
+import type { LabelSlot, Note, PlanDocument, Point, Position } from "../model";
 import { add, angleOf, rotate } from "./geometry";
 import {
   fixturePlace,
@@ -161,16 +161,60 @@ export function planTexts(
   return texts;
 }
 
-/** Roughly how wide a line of Helvetica is, as a share of its size. Bold runs a little wider. */
+/** A text's lines. Text brought in from elsewhere can break its lines with other characters than "\n". */
+export const textLines = (text: string) =>
+  text.split(/\r\n|[\n\r\u2028\u2029]/);
+
+/**
+ * The four corners of the box a note's background fills, in the plan's millimetres: its lines
+ * at their full height, and a little more all round.
+ */
+export function noteBox(
+  note: Pick<
+    Note,
+    "at" | "text" | "sizePaperMm" | "bold" | "rotation" | "align"
+  >,
+  scale: number,
+): Point[] {
+  const size = note.sizePaperMm * scale;
+  const lines = textLines(note.text);
+  const pad = size * 0.15;
+  const width =
+    Math.max(...lines.map((line) => textWidth(line, size, note.bold))) +
+    pad * 2;
+  const half = (size * 1.2 * lines.length) / 2 + pad;
+  const left =
+    note.align === "left"
+      ? -pad
+      : note.align === "right"
+        ? pad - width
+        : -width / 2;
+  return [
+    { x: left, y: -half },
+    { x: left + width, y: -half },
+    { x: left + width, y: half },
+    { x: left, y: half },
+  ].map((corner) => add(note.at, rotate(corner, note.rotation)));
+}
+
+// Helvetica's own widths for the characters from space to "~", in thousandths of the text's
+// size. The drawing's font and the PDF's are both Helvetica, or a font made to the same widths.
+const WIDTHS = [
+  278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278,
+  278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584,
+  584, 556, 1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556,
+  833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278,
+  278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222,
+  500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500,
+  500, 334, 260, 334, 584,
+];
+
+/** How wide a line of Helvetica is. Bold runs a little wider, and other characters count as a digit. */
 export function textWidth(line: string, size: number, bold = false): number {
   let width = 0;
   for (const character of line)
-    width += /[ .,:;'|!ilIjt()[\]/-]/.test(character)
-      ? 0.3
-      : /[A-Z@%&mwMW]/.test(character)
-        ? 0.7
-        : 0.56;
-  return width * size * (bold ? 1.06 : 1);
+    width += WIDTHS[character.charCodeAt(0) - 32] ?? 556;
+  return (width / 1000) * size * (bold ? 1.06 : 1);
 }
 
 /**
@@ -178,7 +222,7 @@ export function textWidth(line: string, size: number, bold = false): number {
  * apart and spread evenly about `at`, as they're drawn.
  */
 export function textCorners(item: PlanTextItem): Point[] {
-  const lines = item.text.split("\n");
+  const lines = textLines(item.text);
   const width = Math.max(
     ...lines.map((line) => textWidth(line, item.size, item.bold)),
   );

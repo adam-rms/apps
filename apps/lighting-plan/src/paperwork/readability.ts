@@ -2,7 +2,12 @@
 // and text that runs off the sheet. It asks the canvas where each text is drawn, so it checks
 // the places the drawing uses, in the layout that prints.
 import { sheet } from "../canvas/layout";
-import { planTexts, textCorners, type PlanTextItem } from "../canvas/texts";
+import {
+  planTexts,
+  textCorners,
+  textLines,
+  type PlanTextItem,
+} from "../canvas/texts";
 import type { PlanDocument, Point } from "../model";
 import type { Issue } from "./checks";
 import { COLUMNS } from "./rows";
@@ -21,7 +26,7 @@ function shrink(corners: Point[], by: number): Point[] {
 }
 
 const quote = (text: string) => {
-  const line = text.split("\n")[0];
+  const line = textLines(text)[0];
   return `"${line.length > 30 ? `${line.slice(0, 30)}…` : line}"`;
 };
 

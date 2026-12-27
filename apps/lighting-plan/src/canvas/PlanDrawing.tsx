@@ -8,7 +8,13 @@
 //
 // Only attributes style the drawing, never CSS: the PDF is made from the attributes alone.
 import { labelText } from "./cells";
-import { positionNames, textCorners, textWidth } from "./texts";
+import {
+  noteBox,
+  positionNames,
+  textCorners,
+  textLines,
+  textWidth,
+} from "./texts";
 import { memo, useMemo, type ReactNode } from "react";
 import type {
   Backdrop,
@@ -85,7 +91,7 @@ function PlanText({
   colour?: string;
   children: string;
 }) {
-  const lines = children.split("\n");
+  const lines = textLines(children);
   return (
     <text
       transform={`translate(${at.x} ${at.y}) scale(1 -1) rotate(${-rotation})`}
@@ -639,6 +645,16 @@ const NoteView = memo(function NoteView({
 }) {
   return (
     <g data-id={note.id}>
+      {note.background && (
+        <polygon
+          points={noteBox(note, look.scale)
+            .map((corner) => `${corner.x},${corner.y}`)
+            .join(" ")}
+          fill={grey ? GREY : note.background}
+          fillOpacity={grey ? 0.35 : 1}
+          stroke="none"
+        />
+      )}
       <PlanText
         at={note.at}
         rotation={note.rotation}

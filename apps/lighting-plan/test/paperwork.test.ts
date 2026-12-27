@@ -626,7 +626,7 @@ describe("readability", () => {
     expect(texts[0].at.x).toBeCloseTo(-4150);
     expect(texts[0].anchor).toBe("end");
     const [corner] = textCorners(texts[1]);
-    expect(corner.x).toBeCloseTo(3000 - 0.56 * 125);
+    expect(corner.x).toBeCloseTo(3000 - 0.556 * 125);
     expect(corner.y).toBeCloseTo(900 - 45);
   });
 

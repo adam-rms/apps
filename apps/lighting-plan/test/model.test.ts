@@ -138,6 +138,7 @@ function rigged(): PlanDocument {
     layerId: set.id,
     at: { x: 0, y: -1000 },
     text: "Setting line",
+    background: null,
     sizePaperMm: 3,
     bold: false,
     italic: true,

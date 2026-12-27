@@ -546,20 +546,58 @@ export function toPlan(
     layerId: string,
     groupId: string | null,
   ) => {
-    // The note's point is on the side its text is aligned to, halfway down its box.
+    // The file breaks lines with a character of its own, and can leave empty lines at either end
+    // that it doesn't draw.
+    const text = written
+      .replace(/\r\n|[\r\u2028\u2029]/g, "\n")
+      .replace(/^\s*\n|\n\s*$/g, "")
+      .slice(0, 2000);
+    const lines = text.split("\n");
+    // A filled box behind the text. White is the file's own default, so it isn't a background.
+    const fill =
+      item.style.fill && cssColour(item.style.fillColour) !== "#ffffff"
+        ? cssColour(item.style.fillColour)
+        : null;
+    // A note's background fits its text. A box drawn larger than its text, such as a long bar
+    // with a word at one end, is a rectangle with the note on it.
+    const fitted =
+      item.bounds.height <= (lines.length * 1.2 + 1) * item.font.size &&
+      item.bounds.width <=
+        Math.max(...lines.map((line) => line.length)) * item.font.size * 0.7 +
+          item.font.size;
+    const group = fill && !fitted ? (groupId ?? uid()) : groupId;
+    if (fill && !fitted)
+      shapes.push({
+        id: uid(),
+        layerId,
+        groupId: group,
+        shownIn: "both",
+        stroke: { colour: fill, widthPaperMm: 0, dashPaperMm: [] },
+        fill,
+        opacity: 1,
+        kind: "rectangle",
+        at: place(centreOf(item.bounds)),
+        widthMm: round(item.bounds.width * mmPerPoint),
+        heightMm: round(item.bounds.height * mmPerPoint),
+        rotation: rotation(item.rotation),
+      });
+    // The note's point is on the side its text is aligned to, halfway down its box. A
+    // background reaches a little past its text, so its text starts that far inside the box.
+    const inset = fill && fitted ? item.font.size * 0.15 : 0;
+    const align = item.align;
     const anchorX =
-      item.align === "left"
-        ? item.bounds.x
-        : item.align === "right"
-          ? item.bounds.x + item.bounds.width
+      align === "left"
+        ? item.bounds.x + inset
+        : align === "right"
+          ? item.bounds.x + item.bounds.width - inset
           : item.bounds.x + item.bounds.width / 2;
     notes.push({
       id: uid(),
       layerId,
-      groupId,
+      groupId: group,
       shownIn: "both",
       at: place({ x: anchorX, y: item.bounds.y + item.bounds.height / 2 }),
-      text: written.slice(0, 2000),
+      text,
       sizePaperMm: Math.max(
         0.5,
         Math.min(200, round(item.font.size * MM_PER_POINT, 2)),
@@ -567,8 +605,9 @@ export function toPlan(
       bold: /bold/i.test(item.font.name),
       italic: /italic|oblique/i.test(item.font.name),
       rotation: rotation(item.rotation),
-      align: item.align,
+      align,
       colour: cssColour(item.style.strokeColour),
+      background: fill && fitted ? fill : null,
     });
   };
 
