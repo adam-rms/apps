@@ -349,7 +349,7 @@ export const BRANDED: LibraryEntry[] = [
   },
   {
     key: "strand-coda-500",
-    name: "Strand Coda 500/1",
+    name: "Strand Coda 500",
     shortName: "Coda 500",
     manufacturer: "Strand",
     category: "flood",
@@ -2008,5 +2008,220 @@ export const BRANDED: LibraryEntry[] = [
         gives: "dimensions, weight, power, lamps, DMX channels",
       },
     ],
+  },
+  // --- Fixtures found on imported plans ---
+  {
+    key: "chauvet-colordash-par-quad-18",
+    name: "Chauvet Professional COLORdash Par-Quad 18",
+    shortName: "Par-Quad 18",
+    manufacturer: "Chauvet Professional",
+    category: "par",
+    draw: {
+      family: "ledPar",
+      length: 106,
+      width: 323,
+    },
+    sizeFrom: "diagram",
+    wattage: 115,
+    weightKg: 4.6,
+    lamp: "18 x 7 W RGBA LED",
+    beamAngle: 18,
+    fieldAngle: 32.5,
+    modes: [
+      {
+        name: "4-channel",
+        addresses: 4,
+      },
+      {
+        name: "6-channel",
+        addresses: 6,
+      },
+      {
+        name: "10-channel",
+        addresses: 10,
+      },
+    ],
+    sources: [
+      {
+        url: "https://chauvetprofessional.com/wp-content/uploads/pdf/en/COLORDASHPARQUAD18.pdf",
+        gives: "dimensions, weight, power, LEDs, angles, DMX modes",
+      },
+    ],
+  },
+  {
+    key: "chauvet-colordash-par-quad-7",
+    name: "Chauvet Professional COLORdash Par-Quad 7",
+    shortName: "Par-Quad 7",
+    manufacturer: "Chauvet Professional",
+    category: "par",
+    draw: {
+      family: "ledPar",
+      length: 101,
+      width: 243,
+    },
+    sizeFrom: "diagram",
+    wattage: 74,
+    weightKg: 2.5,
+    lamp: "7 x 7 W RGBA LED",
+    beamAngle: 18,
+    fieldAngle: 32.5,
+    modes: [
+      {
+        name: "4-channel",
+        addresses: 4,
+      },
+      {
+        name: "6-channel",
+        addresses: 6,
+      },
+      {
+        name: "10-channel",
+        addresses: 10,
+      },
+    ],
+    sources: [
+      {
+        url: "https://chauvetprofessional.com/wp-content/uploads/pdf/en/COLORDASHPARQUAD7.pdf",
+        gives: "dimensions, weight, power, LEDs, angles, DMX modes",
+      },
+    ],
+  },
+  {
+    key: "chauvet-colordash-par-h12ip",
+    name: "Chauvet Professional COLORdash Par-H12IP",
+    shortName: "Par-H12IP",
+    manufacturer: "Chauvet Professional",
+    category: "par",
+    draw: {
+      family: "ledPar",
+      length: 177,
+      width: 322,
+    },
+    sizeFrom: "diagram",
+    wattage: 120,
+    weightKg: 6.1,
+    lamp: "12 x 10 W RGBAW+UV LED",
+    beamAngle: 22,
+    fieldAngle: 34,
+    modes: [
+      {
+        name: "6-channel",
+        addresses: 6,
+      },
+      {
+        name: "8-channel",
+        addresses: 8,
+      },
+      {
+        name: "13-channel",
+        addresses: 13,
+      },
+    ],
+    sources: [
+      {
+        url: "https://chauvetprofessional.com/wp-content/uploads/pdf/en/COLORDASHPARH12IP.pdf",
+        gives: "dimensions, weight, power, LEDs, angles, DMX modes",
+      },
+    ],
+  },
+  {
+    key: "chauvet-colorado-2-quad-zoom",
+    name: "Chauvet Professional COLORado 2-Quad Zoom",
+    shortName: "COLORado 2-QZ",
+    manufacturer: "Chauvet Professional",
+    category: "par",
+    draw: {
+      family: "ledPar",
+      length: 236,
+      width: 330,
+    },
+    sizeFrom: "diagram",
+    wattage: 208,
+    weightKg: 8.6,
+    lamp: "14 x 15 W RGBW LED",
+    zoom: [14, 44],
+    modes: [
+      {
+        name: "3-channel",
+        addresses: 3,
+      },
+      {
+        name: "4-channel",
+        addresses: 4,
+      },
+      {
+        name: "5-channel",
+        addresses: 5,
+      },
+      {
+        name: "6-channel",
+        addresses: 6,
+      },
+      {
+        name: "7-channel",
+        addresses: 7,
+      },
+      {
+        name: "12-channel",
+        addresses: 12,
+      },
+      {
+        name: "17-channel",
+        addresses: 17,
+      },
+    ],
+    sources: [
+      {
+        url: "https://chauvetprofessional.com/wp-content/uploads/pdf/en/COLORADO2QUADZOOM.pdf",
+        gives: "dimensions, weight, power, LEDs, angles, DMX modes",
+      },
+    ],
+  },
+  {
+    key: "chroma-q-color-force-ii-12",
+    name: "Chroma-Q Color Force II 12",
+    shortName: "CF II 12",
+    manufacturer: "Chroma-Q",
+    category: "batten",
+    draw: {
+      family: "batten",
+      length: 218,
+      width: 335,
+      led: true,
+      cells: 2,
+    },
+    sizeFrom: "published",
+    wattage: 133,
+    weightKg: 5,
+    beamAngle: 22,
+    sources: [
+      {
+        url: "https://cdn01.4wall.com/cms/rentals/files/f57dc30b517d4c.pdf",
+        gives: "dimensions, weight, power, beam angle",
+      },
+    ],
+  },
+  {
+    key: "colortran-far-cyc",
+    name: "Colortran Far Cyc",
+    shortName: "Far Cyc",
+    manufacturer: "Colortran",
+    category: "flood",
+    draw: {
+      family: "cyc",
+      length: 248,
+      width: 498,
+    },
+    sizeFrom: "diagram",
+    wattage: 1500,
+    weightKg: 5.9,
+    lamp: "FGT 1500 W",
+    sources: [
+      {
+        url: "https://leviton.com/content/dam/leviton/lighting-controls/controls/product_documents/product_specification/Far-Cyc-Light-Fixture-English-Data-Sheet.pdf",
+        gives: "dimensions, weight, lamp",
+      },
+    ],
+    note: "The single-cell unit.",
   },
 ];
