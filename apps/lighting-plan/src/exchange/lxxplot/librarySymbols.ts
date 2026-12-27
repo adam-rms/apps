@@ -84,6 +84,20 @@ function product(type: Parsed.FixtureType): LibraryFixture | null {
         10,
       ))
         candidates.add(found);
+    // A fixture's full name typed without its last words, such as its wattage, is still that
+    // fixture if no other's name starts the same way.
+    if (query.length >= 12) {
+      const starting = SYMBOL_LIBRARY.filter(
+        (fixture) =>
+          fixture.manufacturer && tight(fixture.name).startsWith(query),
+      );
+      if (
+        starting.length === 1 &&
+        !UNLIT_CATEGORIES.includes(starting[0].category) &&
+        (!allowed || allowed.includes(starting[0].category))
+      )
+        return starting[0];
+    }
     for (const candidate of candidates) {
       if (!candidate.manufacturer) continue;
       if (UNLIT_CATEGORIES.includes(candidate.category)) continue;
@@ -183,8 +197,44 @@ function genericKey(type: Parsed.FixtureType): string | null {
   }
 }
 
-export function matchLibrarySymbol(type: Parsed.FixtureType): SymbolMatch {
-  const exact = product(type);
+/**
+ * A type is sometimes made from another class's entry and renamed, such as a fresnel drawn from
+ * a profile. Where its name says plainly what it is, that wins over the kind it was filed under.
+ */
+function kindFromName(type: Parsed.FixtureType): string {
+  const names = `${type.name} ${type.fullName ?? ""}`.toLowerCase();
+  const profile = ["ers", "zers", "cmers", "cmzers"].includes(type.kind);
+  if (profile && /\b(fresnel|pc)\b/.test(names)) return "fres";
+  if (type.kind === "fres" && /\bprofile\b/.test(names)) return "zers";
+  if (!type.kind && /\bpar ?\d\d\b/.test(names)) return "par";
+  return type.kind;
+}
+
+/** Whether two names share a word that could name a fixture: four letters or more, and not a class of fixture. */
+function shareWord(a: string, b: string): boolean {
+  const words = (s: string) =>
+    (s.toLowerCase().match(/[a-z]{4,}/g) ?? []).filter(
+      (word) =>
+        !/^(fresnel|profile|flood|spot|wash|beam|zoom|light|lighting|short|long)$/.test(
+          word,
+        ),
+    );
+  const inB = new Set(words(b));
+  return words(a).some((word) => inB.has(word));
+}
+
+export function matchLibrarySymbol(file: Parsed.FixtureType): SymbolMatch {
+  // A key drawn by hand says what the type is. Its own names count only if they agree.
+  const named = file.keyName
+    ? { ...file, name: file.keyName, fullName: file.keyName }
+    : file;
+  const type = { ...named, kind: kindFromName(named) };
+  const exact =
+    product(type) ??
+    (file.keyName &&
+    shareWord(file.keyName, `${file.name} ${file.fullName ?? ""}`)
+      ? product({ ...file, kind: type.kind })
+      : null);
   if (exact) return { how: "product", fixture: exact };
   const key = genericKey(type);
   const generic = key ? libraryFixture(`generic-${key}`) : undefined;

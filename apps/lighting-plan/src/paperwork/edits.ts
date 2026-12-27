@@ -18,10 +18,10 @@ export type EditResult =
 
 /** The longest text each field holds, as the plan document allows. */
 export const TEXT_FIELDS = {
-  unit: 20,
-  channel: 20,
-  dimmer: 20,
-  circuit: 20,
+  unit: 100,
+  channel: 100,
+  dimmer: 100,
+  circuit: 100,
   mode: 100,
   colour: 100,
   frost: 100,

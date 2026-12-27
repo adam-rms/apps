@@ -199,9 +199,9 @@ export const fixtureTypeSchema = z.object({
 /** One fixture on the plan. */
 /** One cell of a fixture with several, such as one circuit of a batten. */
 export const cellSchema = z.object({
-  channel: z.string().max(20).default(""),
-  dimmer: z.string().max(20).default(""),
-  circuit: z.string().max(20).default(""),
+  channel: z.string().max(100).default(""),
+  dimmer: z.string().max(100).default(""),
+  circuit: z.string().max(100).default(""),
   universe: z.number().int().min(1).max(32_768).nullable().default(null),
   address: z.number().int().min(1).max(512).nullable().default(null),
   colour: z.string().max(100).default(""),
@@ -255,15 +255,15 @@ export const fixtureSchema = z.object({
   otherCells: z.array(cellSchema).max(63).default([]),
 
   // Paperwork. Text, as people write "12a" and "(45)", but for the DMX address, which is checked.
-  unit: z.string().max(20).default(""),
-  channel: z.string().max(20).default(""),
-  dimmer: z.string().max(20).default(""),
+  unit: z.string().max(100).default(""),
+  channel: z.string().max(100).default(""),
+  dimmer: z.string().max(100).default(""),
   universe: z.number().int().min(1).max(32_768).nullable().default(null),
   /** Its first DMX address in the universe. */
   address: z.number().int().min(1).max(512).nullable().default(null),
   /** The name of the one of its type's `modes` it's set to. */
   mode: z.string().max(100).default(""),
-  circuit: z.string().max(20).default(""),
+  circuit: z.string().max(100).default(""),
   colour: z.string().max(100).default(""),
   frost: z.string().max(100).default(""),
   gobo: z.string().max(100).default(""),

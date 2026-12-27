@@ -1,7 +1,7 @@
 // Opens a .lxxplot lighting plan file as a plan document.
 import { librarySymbol } from "../../symbols";
 import { matchLibrarySymbol, type SymbolMatch } from "./librarySymbols";
-import { allItems, parsePlot } from "./parsePlot";
+import { parsePlot } from "./parsePlot";
 import { toPlan, type ToPlanOptions, type ToPlanResult } from "./toPlan";
 
 export { PlotFormatError } from "./parsePlot";
@@ -41,24 +41,11 @@ export function importLxxplot(
   options: ToPlanOptions = {},
 ): ImportResult {
   const parsed = parsePlot(text);
-  const used = new Map<string, number>();
-  for (const { item } of allItems(parsed))
-    if (item.type === "fixture")
-      used.set(item.fixtureTypeId, (used.get(item.fixtureTypeId) ?? 0) + 1);
-
-  const symbols: ImportedTypeSymbol[] = [];
+  const matches = new Map<string, SymbolMatch>();
   const result = toPlan(parsed, {
     chooseSymbol: (type) => {
       const match = matchLibrarySymbol(type);
-      const fixtures = used.get(type.id) ?? 0;
-      if (fixtures > 0)
-        symbols.push({
-          typeId: type.id,
-          name: type.fullName || type.name,
-          fixtures,
-          how: match.how,
-          symbolKey: match.fixture?.key ?? null,
-        });
+      matches.set(type.id, match);
       if (!match.fixture) return undefined;
       const drawn = librarySymbol(match.fixture);
       return {
@@ -70,6 +57,28 @@ export function importLxxplot(
     },
     ...options,
   });
+
+  // Counted from the plan, which leaves out a hand-made key's own fixtures.
+  const used = new Map<string, number>();
+  for (const fixture of result.plan.fixtures)
+    used.set(fixture.typeId, (used.get(fixture.typeId) ?? 0) + 1);
+  const symbols: ImportedTypeSymbol[] = result.plan.fixtureTypes.flatMap(
+    (type) => {
+      const match = matches.get(type.id);
+      const fixtures = used.get(type.id) ?? 0;
+      return match && fixtures > 0
+        ? [
+            {
+              typeId: type.id,
+              name: type.name,
+              fixtures,
+              how: match.how,
+              symbolKey: match.fixture?.key ?? null,
+            },
+          ]
+        : [];
+    },
+  );
 
   const plain = symbols.filter((symbol) => symbol.how === "none");
   if (plain.length > 0 && !options.chooseSymbol)

@@ -226,6 +226,11 @@ export interface FixtureType {
   kindLabel?: string;
   name: string;
   fullName?: string;
+  /**
+   * What a key drawn by hand on the plan calls it, such as "Strand Cantata Fresnel". Types are
+   * often made from another fixture's entry, so this says what it is better than its own names.
+   */
+  keyName?: string;
   lamp?: string;
   watts?: number;
   /** As typed, such as "10" or "5.3kg". */
