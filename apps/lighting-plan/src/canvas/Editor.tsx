@@ -87,6 +87,7 @@ import { distance } from "./geometry";
 import { sheet, type Layout } from "./layout";
 import { FIT_PAPER, allSheets, planPdf, download } from "./pdf";
 import { pdfPagePicture } from "./pdfPicture";
+import { ShareButton } from "../share/ShareButton";
 
 const TOOLS: {
   tool: Tool;
@@ -1214,6 +1215,7 @@ export function Editor({
             </Menu.Dropdown>
           </Menu>
         </Button.Group>
+        <ShareButton plan={stored} />
         <Tip {...BUTTON_TIPS.help}>
           <ActionIcon
             size="lg"
