@@ -4,7 +4,7 @@ import * as fn from "../src/ai/functions";
 import { guide } from "../src/ai/guide";
 import { ToolError } from "../src/ai/select";
 import { STEP_NAMES } from "../src/ai/steps";
-import { readPlan } from "../src/model";
+import { readPlan, writePlan } from "../src/model";
 import { Conflict, fakeFiles } from "./aiFiles";
 
 const on = { record: "project", uuid: "project-1" } as const;
@@ -55,6 +55,20 @@ describe("reading", () => {
     expect(await fn.list({ ...on, uuid: "another" }, files)).toEqual({
       plans: [],
     });
+  });
+
+  test("lists a renamed plan by its new name, and won't make another with it", async () => {
+    const { files, stored, made, plan } = await example();
+    // As the editor renames a plan: the document changes, and the file keeps its first name.
+    const entry = stored.get(made.plan)!;
+    entry.text = JSON.stringify(writePlan({ ...plan(), name: "Tour rig" }));
+    expect(entry.file.name).toBe("Studio rig");
+    expect(await fn.list(on, files)).toEqual({
+      plans: [expect.objectContaining({ plan: made.plan, name: "Tour rig" })],
+    });
+    await expect(fn.create({ ...on, name: "Tour rig" }, files)).rejects.toThrow(
+      /already has a plan called "Tour rig"/,
+    );
   });
 
   test("answers which channels have no colour", async () => {

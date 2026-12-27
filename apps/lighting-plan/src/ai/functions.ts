@@ -125,6 +125,28 @@ async function load(
 
 const fileName = (plan: PlanDocument) => `${plan.name}.json`;
 
+/**
+ * A record's plan files, each with its plan's own name. A file keeps the name it was first saved
+ * with, so a plan renamed since has another. A file that can't be read keeps its file's name.
+ */
+async function plansOn(
+  files: PlanFiles,
+  where: { record: string; uuid: string },
+) {
+  const { files: found } = await files.list({ ...where, mine: true });
+  return Promise.all(
+    found.filter(isPlanFile).map(async (file) => {
+      try {
+        const { text } = await files.get({ ...where, fileUuid: file.uuid });
+        const read = readPlan(JSON.parse(text));
+        return { file, name: read.ok ? read.plan.name : file.name };
+      } catch {
+        return { file, name: file.name };
+      }
+    }),
+  );
+}
+
 function saved(plan: PlanDocument) {
   const described = describePlan(plan);
   return {
@@ -148,11 +170,10 @@ export async function guide(raw: unknown) {
 
 export async function list(raw: unknown, files: PlanFiles) {
   const where = input(z.strictObject(on), raw);
-  const { files: found } = await files.list({ ...where, mine: true });
   return {
-    plans: found.filter(isPlanFile).map((file) => ({
+    plans: (await plansOn(files, where)).map(({ file, name }) => ({
       plan: file.uuid,
-      name: file.name,
+      name,
       version: file.version,
       changedAt: file.updatedAt,
     })),
@@ -438,12 +459,11 @@ export async function create(raw: unknown, files: PlanFiles) {
     }),
     raw,
   );
-  const { files: existing } = await files.list({
+  const existing = await plansOn(files, {
     record: args.record,
     uuid: args.uuid,
-    mine: true,
   });
-  if (existing.some((file) => isPlanFile(file) && file.name === args.name))
+  if (existing.some((plan) => plan.name === args.name))
     throw new ToolError(
       `This ${args.record} already has a plan called "${args.name}". Change that one with the edit function, or give the new one another name.`,
     );

@@ -33,7 +33,8 @@ export function fakeFiles() {
         throw new Conflict("The file has changed.");
       const file: PlanFileInfo = {
         uuid: old?.file.uuid ?? `file-${next++}`,
-        name: name.replace(/\.json$/, ""),
+        // AdamRMS keeps a file's name when it's saved again.
+        name: old?.file.name ?? name.replace(/\.json$/, ""),
         extension: "json",
         mimeType: "application/json",
         sizeBytes: text.length,

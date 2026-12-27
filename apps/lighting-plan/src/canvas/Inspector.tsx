@@ -957,7 +957,9 @@ function FixtureFields({
             placeholder="Several modes"
             description={
               one
-                ? `Takes ${addressesTaken(type, one.mode).all} addresses.`
+                ? addressesTaken(type, one.mode).all === 1
+                  ? "Takes 1 address."
+                  : `Takes ${addressesTaken(type, one.mode).all} addresses.`
                 : undefined
             }
             disabled={readOnly}
