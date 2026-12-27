@@ -46,6 +46,7 @@ import {
   IconPackages,
   IconIcons,
   IconPhoto,
+  IconArrowsMaximize,
   IconPlus,
   IconPointer,
   IconRectangle,
@@ -118,6 +119,7 @@ import { distance } from "./geometry";
 import { sheet, type Layout } from "./layout";
 import { FIT_PAPER, allSheets, planPdf, tiledPdf, download } from "./pdf";
 import { tiling } from "./tiles";
+import { fitSheet, outsideBorder } from "./fit";
 import { pdfPagePicture } from "./pdfPicture";
 import { ShareButton } from "../share/ShareButton";
 
@@ -1252,6 +1254,24 @@ export function Editor({
                     }
                   />
                 </Group>
+                <Button
+                  variant="default"
+                  size="xs"
+                  leftSection={<IconArrowsMaximize size={14} />}
+                  onClick={() => {
+                    change(fitSheet(plan, layout));
+                    setFitKey((n) => n + 1);
+                  }}
+                >
+                  Fit the sheet to the drawing
+                </Button>
+                {outsideBorder(plan, layout) && (
+                  <Text size="xs" c="orange">
+                    Part of the drawing is outside the sheet's border. Fit the
+                    sheet to the drawing, or choose larger paper or a smaller
+                    scale.
+                  </Text>
+                )}
                 <SegmentedControl
                   value={landscape ? "landscape" : "portrait"}
                   onChange={(value) => setPaper(paper, value === "landscape")}
@@ -1386,6 +1406,13 @@ export function Editor({
                   value={info.show}
                   maxLength={200}
                   onChange={(e) => setInfo("show", e.currentTarget.value)}
+                />
+                <TextInput
+                  label="Drawing title"
+                  placeholder="Such as Lighting plan"
+                  value={info.title}
+                  maxLength={200}
+                  onChange={(e) => setInfo("title", e.currentTarget.value)}
                 />
                 <TextInput
                   label="Venue"

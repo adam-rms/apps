@@ -607,6 +607,11 @@ export function toPlan(
           nameShown,
           numberedFrom: "start",
           rulerEveryMm: null,
+          nameOffset: null,
+          nameSizePaperMm: 3,
+          nameBold: true,
+          nameItalic: false,
+          heightShown: true,
           safeWorkingLoadKg: null,
           notes: "",
         });

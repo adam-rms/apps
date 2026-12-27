@@ -2,7 +2,7 @@
 // It's worked out here, away from the drawing itself, so that checks on the printed sheet read
 // the same places the drawing uses.
 import { labelText } from "./cells";
-import type { LabelSlot, PlanDocument, Point } from "../model";
+import type { LabelSlot, PlanDocument, Point, Position } from "../model";
 import { add, angleOf, rotate } from "./geometry";
 import {
   fixturePlace,
@@ -12,10 +12,7 @@ import {
   shownIn,
   type Layout,
 } from "./layout";
-import { positionNameText } from "./units";
-
-/** The size a position's name is written at, on paper. */
-export const POSITION_NAME_PAPER_MM = 3;
+import { positionNameText, type Units } from "./units";
 
 export interface PlanTextItem {
   /** The fixture, position or note it belongs to. */
@@ -38,6 +35,61 @@ export interface PlanTextItem {
   italic: boolean;
 }
 
+/** A position's name as it's written at one or both ends, where its `nameOffset` puts it. */
+export function positionNames(
+  position: Position,
+  layout: Layout,
+  units: Units,
+  scale: number,
+): PlanTextItem[] {
+  const path = positionPath(position, layout);
+  const size = position.nameSizePaperMm * scale;
+  const style = {
+    ownerId: position.id,
+    kind: "position-name" as const,
+    text: positionNameText(position, units),
+    rotation: 0,
+    size,
+    sizePaperMm: position.nameSizePaperMm,
+    bold: position.nameBold,
+    italic: position.nameItalic,
+  };
+  const nameAt = (end: "start" | "end"): PlanTextItem => {
+    const first = end === "start";
+    const tip = first ? path[0] : path[path.length - 1];
+    const moved = position.nameOffset;
+    if (moved)
+      return {
+        ...style,
+        at: add(tip, { x: first ? moved.x : -moved.x, y: moved.y }),
+        anchor: "middle",
+      };
+    const inner = first ? path[1] : path[path.length - 2];
+    // Written just beyond the end, away from the bar. A boom's name is written on its side
+    // nearer the centre line, clear of the wings, where its fixtures are drawn.
+    const out = inner ? angleOf(inner, tip) : tip.x < 0 ? 0 : 180;
+    const direction = rotate({ x: 1, y: 0 }, out);
+    const sideways = Math.abs(direction.x) < 0.3;
+    return {
+      ...style,
+      at: add(tip, {
+        x: direction.x * size,
+        y: direction.y * size * (sideways ? 1.2 : 1),
+      }),
+      anchor: sideways ? "middle" : direction.x > 0 ? "start" : "end",
+    };
+  };
+  const names: PlanTextItem[] = [];
+  if (position.nameShown === "start" || position.nameShown === "both")
+    names.push(nameAt("start"));
+  if (
+    path.length > 1 &&
+    (position.nameShown === "end" || position.nameShown === "both")
+  )
+    names.push(nameAt("end"));
+  return names;
+}
+
 /**
  * The text drawn in a layout, in drawing order. With `print`, layers that aren't printed are
  * left out, as they are from the printed sheet.
@@ -57,42 +109,8 @@ export function planTexts(
     const on = <T extends { layerId: string }>(list: T[]) =>
       list.filter((item) => item.layerId === layer.id);
 
-    for (const position of on(plan.positions)) {
-      const path = positionPath(position, layout);
-      const size = POSITION_NAME_PAPER_MM * scale;
-      const nameAt = (end: "start" | "end") => {
-        const first = end === "start";
-        const tip = first ? path[0] : path[path.length - 1];
-        const inner = first ? path[1] : path[path.length - 2];
-        // Written just beyond the end, away from the bar. A boom's name is written on its side
-        // nearer the centre line, clear of the wings, where its fixtures are drawn.
-        const out = inner ? angleOf(inner, tip) : tip.x < 0 ? 0 : 180;
-        const direction = rotate({ x: 1, y: 0 }, out);
-        const sideways = Math.abs(direction.x) < 0.3;
-        texts.push({
-          ownerId: position.id,
-          kind: "position-name",
-          text: positionNameText(position, plan.page.units),
-          at: add(tip, {
-            x: direction.x * size,
-            y: direction.y * size * (sideways ? 1.2 : 1),
-          }),
-          rotation: 0,
-          size,
-          sizePaperMm: POSITION_NAME_PAPER_MM,
-          anchor: sideways ? "middle" : direction.x > 0 ? "start" : "end",
-          bold: true,
-          italic: false,
-        });
-      };
-      if (position.nameShown === "start" || position.nameShown === "both")
-        nameAt("start");
-      if (
-        path.length > 1 &&
-        (position.nameShown === "end" || position.nameShown === "both")
-      )
-        nameAt("end");
-    }
+    for (const position of on(plan.positions))
+      texts.push(...positionNames(position, layout, plan.page.units, scale));
 
     for (const fixture of on(plan.fixtures)) {
       const drawn = fixturePlace(fixture, layout, positions);

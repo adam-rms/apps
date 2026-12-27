@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import {
   ActionIcon,
   Button,
+  Chip,
   Checkbox,
   ColorInput,
   Divider,
@@ -1348,6 +1349,72 @@ function PositionFields({
           )
         }
       />
+      {position.nameShown !== "none" && (
+        <>
+          <Group grow gap="xs" align="flex-end">
+            <NumberField
+              label="Name size on paper"
+              suffix=" mm"
+              min={0.5}
+              max={100}
+              step={0.5}
+              value={position.nameSizePaperMm}
+              disabled={readOnly}
+              onCommit={(nameSizePaperMm) =>
+                nameSizePaperMm !== null &&
+                set({ nameSizePaperMm }, "Set name size")
+              }
+            />
+            <Chip.Group
+              multiple
+              value={[
+                ...(position.nameBold ? ["bold"] : []),
+                ...(position.nameItalic ? ["italic"] : []),
+              ]}
+              onChange={(style) =>
+                set(
+                  {
+                    nameBold: style.includes("bold"),
+                    nameItalic: style.includes("italic"),
+                  },
+                  "Set name style",
+                )
+              }
+            >
+              <Group gap={4} wrap="nowrap">
+                <Chip size="xs" value="bold" disabled={readOnly}>
+                  Bold
+                </Chip>
+                <Chip size="xs" value="italic" disabled={readOnly}>
+                  Italic
+                </Chip>
+              </Group>
+            </Chip.Group>
+          </Group>
+          <Switch
+            size="xs"
+            label="Write its height after its name"
+            checked={position.heightShown}
+            disabled={readOnly || position.z === null}
+            onChange={(e) =>
+              set({ heightShown: e.currentTarget.checked }, "Set height shown")
+            }
+          />
+          <Text size="xs" c="dimmed">
+            Drag the name on the drawing to move it clear of anything it's
+            written over.
+          </Text>
+          {position.nameOffset && !readOnly && (
+            <Button
+              size="compact-xs"
+              variant="default"
+              onClick={() => set({ nameOffset: null }, "Put name back")}
+            >
+              Put the name back
+            </Button>
+          )}
+        </>
+      )}
       <LengthField
         label="Ruler marks every"
         units={plan.page.units}

@@ -96,6 +96,17 @@ export const positionSchema = z.object({
   stroke: strokeSchema.prefault({}),
   /** Which end of its path its name is written at. */
   nameShown: z.enum(["none", "start", "end", "both"]).default("start"),
+  /**
+   * Where the middle of its name is written, from the first point of its path, if it's been
+   * moved. Null writes it just beyond the end. The name at the far end, where shown, is
+   * mirrored: the last point of the path plus (-x, y).
+   */
+  nameOffset: pointSchema.nullable().default(null),
+  nameSizePaperMm: z.number().min(0.5).max(100).default(3),
+  nameBold: z.boolean().default(true),
+  nameItalic: z.boolean().default(false),
+  /** Whether its height is written after its name, such as "LX 1 (6.5 m)". */
+  heightShown: z.boolean().default(true),
   /** Marks drawn along it this far apart, measured from the centre line, or none. */
   rulerEveryMm: z.number().min(10).max(100_000).nullable().default(null),
   /** Which end of its path unit numbers count from. */
@@ -436,6 +447,8 @@ export const pageSchema = z.object({
 /** What the title block says. */
 export const planInfoSchema = z.object({
   show: z.string().max(200).default(""),
+  /** What the drawing is, such as "Lighting plan" or "Focus plot", for the title block. */
+  title: z.string().max(200).default(""),
   venue: z.string().max(200).default(""),
   designer: z.string().max(200).default(""),
   /** Such as "Rev C" or "For rigging". */

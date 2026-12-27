@@ -55,6 +55,7 @@ import {
 } from "./layout";
 import { flushSync } from "react-dom";
 import { checkSpacing } from "../paperwork/spacing";
+import { positionNames, textCorners } from "./texts";
 import { FONT, PlanDrawing, SELECTED, labelText } from "./PlanDrawing";
 import { anchorNear, dimensionEnds, itemPoints } from "./arrange";
 import { Sheet } from "./Sheet";
@@ -140,6 +141,8 @@ type Drag =
   /** A corner of a rectangle or ellipse is dragged, and the corner opposite stays put. */
   | { kind: "resize"; id: string; fixed: Point }
   | { kind: "label"; id: string; field: FixtureField }
+  /** A position's name is dragged. `far` is the name at the end of its path. */
+  | { kind: "name"; id: string; far: boolean }
   | { kind: "box"; start: Point; current: Point; adding: boolean }
   | { kind: "draw"; start: Point; current: Point };
 
@@ -394,6 +397,12 @@ export function Canvas({
           id,
           field: handle.getAttribute("data-field") as FixtureField,
         });
+      } else if (handle.getAttribute("data-handle") === "name") {
+        setDrag({
+          kind: "name",
+          id,
+          far: handle.getAttribute("data-far") === "true",
+        });
       } else if (handle.getAttribute("data-handle") === "resize") {
         const corners = shapePoints(plan.shapes.find((sh) => sh.id === id)!);
         const index = Number(handle.getAttribute("data-index"));
@@ -570,6 +579,21 @@ export function Canvas({
         });
         return;
       }
+      case "name": {
+        const named = plan.positions.find((p) => p.id === drag.id)!;
+        const path = positionPath(named, layout);
+        const tip = drag.far ? path[path.length - 1] : path[0];
+        const by = sub(at, tip);
+        setPreview({
+          ...plan,
+          positions: plan.positions.map((p) =>
+            p === named
+              ? { ...p, nameOffset: { x: drag.far ? -by.x : by.x, y: by.y } }
+              : p,
+          ),
+        });
+        return;
+      }
       case "box":
         setDrag({ ...drag, current: at });
         return;
@@ -611,6 +635,9 @@ export function Canvas({
       case "point":
       case "resize":
         if (preview) onChange(preview, "Reshape");
+        break;
+      case "name":
+        if (preview) onChange(preview, "Move name");
         break;
       case "label":
         if (preview) onChange(preview, "Move label");
@@ -664,6 +691,9 @@ export function Canvas({
   // Things on screen that stay the same size whatever the zoom.
   const px = (n: number) => n / view.k;
   const single = selection.length === 1 ? selection[0] : null;
+  const namedPosition = single
+    ? shown.positions.find((p) => p.id === single)
+    : undefined;
   const fixture = single && shown.fixtures.find((f) => f.id === single);
   const position = single && shown.positions.find((p) => p.id === single);
   const line =
@@ -990,6 +1020,40 @@ export function Canvas({
                   />
                 );
               })}
+          {/* A selected position's name, to drag clear of whatever it's written over. */}
+          {!readOnly &&
+            namedPosition &&
+            positionNames(
+              namedPosition,
+              layout,
+              shown.page.units,
+              paper.scale,
+            ).map((name, i) => {
+              const [a, , c] = textCorners(name);
+              return (
+                <rect
+                  key={i}
+                  data-handle="name"
+                  data-for={namedPosition.id}
+                  data-far={
+                    namedPosition.nameShown === "end" || i === 1
+                      ? "true"
+                      : "false"
+                  }
+                  x={a.x - px(3)}
+                  y={a.y - px(3)}
+                  width={c.x - a.x + px(6)}
+                  height={c.y - a.y + px(6)}
+                  rx={px(3)}
+                  fill="#ffffff"
+                  fillOpacity={0}
+                  stroke={SELECTED}
+                  strokeWidth={px(1)}
+                  strokeDasharray={`${px(3)} ${px(2)}`}
+                  style={{ cursor: "move" }}
+                />
+              );
+            })}
           {!readOnly &&
             single &&
             handlePoints.length > 1 &&

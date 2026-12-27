@@ -83,10 +83,10 @@ export function parseLength(text: string, units: Units): number | null {
 
 /** A position's name as it's written on the plan, with its height where that's known. */
 export function positionNameText(
-  position: { name: string; z: number | null },
+  position: { name: string; z: number | null; heightShown?: boolean },
   units: Units,
 ): string {
-  return position.z === null
+  return position.z === null || position.heightShown === false
     ? position.name
     : `${position.name} (${formatHeight(position.z, units)})`;
 }

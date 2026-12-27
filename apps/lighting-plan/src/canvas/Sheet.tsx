@@ -18,6 +18,43 @@ const PAPER_SIZES: [string, number, number][] = [
   ["A4", 210, 297],
 ];
 
+/**
+ * How much of the sheet the title block and the key above or below it take, in millimetres on
+ * paper, at a scale. Nothing if neither is shown. Rows that are only sometimes filled, such as
+ * the sheet number, are all counted, so this is never too small.
+ */
+export function titleBlockPaperSize(plan: PlanDocument, scale: number) {
+  const { page, info } = plan;
+  let height = 0;
+  if (page.titleBlock.shown) {
+    const rows =
+      3 +
+      [info.title, info.venue, info.designer, info.date, info.revision].filter(
+        Boolean,
+      ).length;
+    height += rows * ROW + 2 + (page.titleBlock.logoFileUuid ? LOGO_ROW : 0);
+  }
+  if (page.keyShown) {
+    const used = new Map<string, number>();
+    for (const fixture of plan.fixtures)
+      used.set(fixture.typeId, (used.get(fixture.typeId) ?? 0) + 1);
+    const key = plan.fixtureTypes.filter((type) => used.has(type.id));
+    const sample = [...key]
+      .filter((type) => type.labels.length)
+      .sort((a, b) => used.get(b.id)! - used.get(a.id)!)[0];
+    const reach = sample && symbolReach(sample);
+    const offsets = sample?.labels.map((slot) => slot.offset) ?? [];
+    const sampleHeight = sample
+      ? (Math.max(reach!.front, ...offsets.map((o) => o.y)) +
+          Math.max(reach!.back, ...offsets.map((o) => -o.y))) /
+          scale +
+        12
+      : 0;
+    height += key.length * KEY_ROW + 8 + sampleHeight;
+  }
+  return height ? { width: BLOCK_WIDTH, height } : { width: 0, height: 0 };
+}
+
 /** "A1", or the sheet's size in millimetres if it isn't a standard one. */
 export function paperName(widthPaperMm: number, heightPaperMm: number) {
   const short = Math.min(widthPaperMm, heightPaperMm);
@@ -69,6 +106,7 @@ export function Sheet({
 
   const rows: { label: string; value: string; bold?: boolean }[] = [
     { label: "Show", value: info.show || plan.name, bold: true },
+    { label: "Drawing", value: info.title },
     { label: "Venue", value: info.venue },
     { label: "Designer", value: info.designer },
     { label: "Date", value: info.date },

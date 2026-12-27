@@ -33,7 +33,10 @@ import {
 } from "../src/canvas/arrange";
 import { place, project } from "../src/canvas/geometry";
 import { commit, redo, startHistory, undo } from "../src/canvas/history";
-import { fixturePlace, positionsById } from "../src/canvas/layout";
+import { fixturePlace, positionsById, sheet } from "../src/canvas/layout";
+import { drawnBox, fitSheet, outsideBorder } from "../src/canvas/fit";
+import { titleBlockPaperSize } from "../src/canvas/Sheet";
+import { positionNames } from "../src/canvas/texts";
 
 /** A 10 m bar at y = 2000 with two lights on it, and a free light. */
 function rig(): PlanDocument {
@@ -657,5 +660,71 @@ describe("a sheet across several pages", () => {
 
   it("puts a sheet that fits on one page", () => {
     expect(tiling(150, 100, [210, 297]).tiles).toHaveLength(1);
+  });
+});
+
+describe("fitting the sheet to the drawing", () => {
+  const wide = (): PlanDocument => {
+    const plan = newPlan("Fit");
+    return planDocumentSchema.parse({
+      ...plan,
+      positions: [
+        {
+          id: "far",
+          layerId: plan.layers[0].id,
+          name: "LX 9",
+          kind: "bar",
+          path: [
+            { x: 20000, y: 30000 },
+            { x: 38000, y: 30000 },
+          ],
+          nameOffset: { x: -1500, y: 600 },
+          nameSizePaperMm: 5,
+          nameItalic: true,
+          heightShown: false,
+          z: 6000,
+          nameShown: "both",
+        },
+      ],
+    });
+  };
+
+  it("writes a moved name where it was put, mirrored at the far end", () => {
+    const [position] = wide().positions;
+    const [start, end] = positionNames(position, "scaled", "metric", 50);
+    expect(start).toMatchObject({
+      text: "LX 9",
+      at: { x: 18500, y: 30600 },
+      anchor: "middle",
+      size: 250,
+      italic: true,
+    });
+    expect(end.at).toEqual({ x: 39500, y: 30600 });
+  });
+
+  it("moves and scales the sheet so everything is inside the border", () => {
+    const plan = wide();
+    expect(outsideBorder(plan, "scaled")).toBe(true);
+    const fitted = fitSheet(plan, "scaled");
+    expect(outsideBorder(fitted, "scaled")).toBe(false);
+    // 21 m of bar and its names don't fit A1 at 1:25 beside the title block, and do at 1:50.
+    expect(fitted.page.scale).toBe(50);
+    // The drawing is clear of the title block's column or strip.
+    const box = drawnBox(fitted, "scaled")!;
+    const { centre, widthMm, heightMm } = sheet(fitted, "scaled");
+    const block = titleBlockPaperSize(fitted, 50);
+    const margin = fitted.page.marginPaperMm * 50;
+    const clearOfColumn =
+      box.x1 <= centre.x + widthMm / 2 - margin - block.width * 50;
+    const clearOfStrip =
+      box.y0 >= centre.y - heightMm / 2 + margin + block.height * 50;
+    expect(clearOfColumn || clearOfStrip).toBe(true);
+  });
+
+  it("fits the schematic layout without moving the scaled one", () => {
+    const plan = wide();
+    const fitted = fitSheet(plan, "schematic");
+    expect(fitted.page.centre).toEqual(plan.page.centre);
+    expect(fitted.page.schematic).not.toBeNull();
   });
 });

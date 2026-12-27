@@ -8,6 +8,7 @@
 //
 // Only attributes style the drawing, never CSS: the PDF is made from the attributes alone.
 import { labelText } from "./cells";
+import { positionNames, textCorners, textWidth } from "./texts";
 import { memo, useMemo, type ReactNode } from "react";
 import type {
   Backdrop,
@@ -26,7 +27,7 @@ import { add, angleOf, distance, rotate } from "./geometry";
 import { gelColour, isDark } from "./gels";
 import { placeOf } from "./labels";
 import { withDimensionEnds } from "./arrange";
-import { formatLength, positionNameText, type Units } from "./units";
+import { formatLength, type Units } from "./units";
 import {
   fixturePlace,
   positionPath,
@@ -170,56 +171,57 @@ function ruler(path: Point[], every: number, reach: number): string {
 const PositionView = memo(function PositionView({
   position,
   path,
+  layout,
+  part,
   look,
   grey,
   selected,
 }: {
   position: Position;
   path: Point[];
+  layout: Layout;
+  part: "line" | "names";
   look: Look;
   grey: boolean;
   selected: boolean;
 }) {
   const colour = selected ? SELECTED : grey ? GREY : position.stroke.colour;
-  const nameSize = 3 * look.scale;
-  const names: ReactNode[] = [];
-  const nameAt = (end: "start" | "end") => {
-    const first = end === "start";
-    const tip = first ? path[0] : path[path.length - 1];
-    const inner = first ? path[1] : path[path.length - 2];
-    // Written just beyond the end, away from the bar. A boom's name is written on its side
-    // nearer the centre line, clear of the wings, where its fixtures are drawn.
-    const out = inner ? angleOf(inner, tip) : tip.x < 0 ? 0 : 180;
-    const direction = rotate({ x: 1, y: 0 }, out);
-    const sideways = Math.abs(direction.x) < 0.3;
-    names.push(
-      <PlanText
-        key={end}
-        at={add(tip, {
-          x: direction.x * nameSize,
-          y: direction.y * nameSize * (sideways ? 1.2 : 1),
-        })}
-        size={nameSize}
-        anchor={sideways ? "middle" : direction.x > 0 ? "start" : "end"}
-        bold
-        colour={colour}
-      >
-        {positionNameText(position, look.units)}
-      </PlanText>,
-    );
-  };
-  if (position.nameShown === "start" || position.nameShown === "both")
-    nameAt("start");
-  if (
-    path.length > 1 &&
-    (position.nameShown === "end" || position.nameShown === "both")
-  )
-    nameAt("end");
+  // Each name sits on a white patch, so a bar or fixture behind it doesn't run through it.
+  const names = positionNames(position, layout, look.units, look.scale).map(
+    (name, i) => {
+      const [a, , c] = textCorners(name);
+      const pad = name.size * 0.2;
+      return (
+        <g key={i}>
+          <rect
+            x={a.x - pad}
+            y={a.y - pad}
+            width={c.x - a.x + pad * 2}
+            height={c.y - a.y + pad * 2}
+            fill="#ffffff"
+            stroke="none"
+          />
+          <PlanText
+            at={name.at}
+            size={name.size}
+            anchor={name.anchor}
+            bold={name.bold}
+            italic={name.italic}
+            colour={colour}
+          >
+            {name.text}
+          </PlanText>
+        </g>
+      );
+    },
+  );
 
   const width = Math.max(position.widthMm, 0.35 * look.scale);
   const thin = 0.3 * look.scale;
   const framed = position.kind === "truss" || position.kind === "ladder";
   const spot = Math.max(position.widthMm, 1.5 * look.scale);
+  // Names are drawn in a pass of their own, over the layer's bars and fixtures.
+  if (part === "names") return <g data-id={position.id}>{names}</g>;
   return (
     <g data-id={position.id}>
       {path.length === 1 ? (
@@ -275,11 +277,13 @@ const PositionView = memo(function PositionView({
           />
         </g>
       ) : (
+        // A bar is a line of an even weight on paper, never as heavy as its real width at a
+        // small scale, so it doesn't overpower the fixtures hung on it.
         <polyline
           points={points(path)}
           fill="none"
           stroke={colour}
-          strokeWidth={width}
+          strokeWidth={Math.min(width, 0.5 * look.scale)}
           strokeLinecap="butt"
           strokeLinejoin="round"
         />
@@ -301,7 +305,6 @@ const PositionView = memo(function PositionView({
           strokeWidth={Math.max(width, look.hitMm)}
         />
       )}
-      {names}
     </g>
   );
 });
@@ -399,6 +402,8 @@ const FixtureView = memo(function FixtureView({
         const offset = fixture.labelOffsets[slot.field] ?? slot.offset;
         const where = add(at, rotate(offset, rotation));
         const size = slot.sizePaperMm * look.scale;
+        const inside =
+          !!type && placeOf(type, { ...slot, offset }) === "inside";
         return (
           <g key={slot.field}>
             <LabelFrame
@@ -409,17 +414,24 @@ const FixtureView = memo(function FixtureView({
               look={look}
               colour={colour}
             />
+            {inside && slot.frame === "none" && (
+              // A patch of the fixture's own fill, so the symbol's lines don't run through it.
+              <rect
+                x={where.x - textWidth(text, size, slot.bold) / 2 - size * 0.15}
+                y={where.y - size * 0.5}
+                width={textWidth(text, size, slot.bold) + size * 0.3}
+                height={size}
+                fill={fill}
+                stroke="none"
+              />
+            )}
             <PlanText
               at={where}
               size={size}
               bold={slot.bold}
               colour={
                 // White on a dark symbol, for a plain label written inside it.
-                dark &&
-                !selected &&
-                slot.frame === "none" &&
-                type &&
-                placeOf(type, { ...slot, offset }) === "inside"
+                dark && !selected && slot.frame === "none" && inside
                   ? "#ffffff"
                   : colour
               }
@@ -758,6 +770,8 @@ export function PlanDrawing({
             key={position.id}
             position={position}
             path={positionPath(position, layout)}
+            layout={layout}
+            part="line"
             look={look}
             grey={grey}
             selected={selection.has(position.id)}
@@ -781,6 +795,18 @@ export function PlanDrawing({
             />
           );
         })}
+        {on(plan.positions).map((position) => (
+          <PositionView
+            key={`${position.id}-names`}
+            position={position}
+            path={positionPath(position, layout)}
+            layout={layout}
+            part="names"
+            look={look}
+            grey={grey}
+            selected={selection.has(position.id)}
+          />
+        ))}
         {on(plan.notes)
           .filter((note) => shownIn(note, layout))
           .map((note) => (
