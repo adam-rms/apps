@@ -660,7 +660,7 @@ function draw(
 }
 
 /** The most pixels a picture has, so it can be drawn in the time a function is given. */
-export const MAX_PIXELS = 2_600_000;
+export const MAX_PIXELS = 4_200_000;
 
 /**
  * Draws an SVG as rows of red, green and blue. The SVG's `viewBox` is fitted to `width` pixels

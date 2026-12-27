@@ -14,7 +14,7 @@ import {
 } from "../canvas/layout";
 import { reportToCsv } from "../paperwork/csv";
 import { REPORTS, buildReport, type ReportKey } from "../paperwork/reports";
-import { planColumns, sortRows } from "../paperwork/rows";
+import { sortRows } from "../paperwork/rows";
 import { searchLibrary, SYMBOL_CATEGORIES } from "../symbols";
 import {
   DEFAULT_FIELDS,
@@ -31,6 +31,7 @@ import {
   findPosition,
   fixtureSelectorSchema,
   selectRows,
+  toolColumns,
 } from "./select";
 import { applySteps } from "./steps";
 
@@ -180,6 +181,32 @@ export async function list(raw: unknown, files: PlanFiles) {
   };
 }
 
+/** How many fixtures are listed in one answer unless `limit` says otherwise. */
+const FIXTURES_AT_ONCE = 500;
+/** The most an answer can hold. AdamRMS passes on a little more than this. */
+const ANSWER_BYTES = 180_000;
+
+/** The answer, or what to ask for instead if it is more than a function may return. */
+function fits(answer: unknown, instead: string): void {
+  const size = JSON.stringify(answer).length;
+  if (size > ANSWER_BYTES)
+    throw new ToolError(
+      `That is ${Math.round(size / 1000)} KB, and one answer holds ${ANSWER_BYTES / 1000} KB. ${instead}`,
+    );
+}
+
+/** The parts of a saved plan that are lists, which `read` can give a page of. */
+const DOCUMENT_LISTS = [
+  "layers",
+  "positions",
+  "fixtureTypes",
+  "fixtures",
+  "shapes",
+  "notes",
+  "backdrops",
+  "sheets",
+] as const;
+
 export async function read(raw: unknown, files: PlanFiles) {
   const args = input(
     z.strictObject({
@@ -187,12 +214,51 @@ export async function read(raw: unknown, files: PlanFiles) {
       include: z
         .array(z.enum(["fixtures", "shapes", "notes", "document"]))
         .optional(),
+      part: z.enum(["rest", ...DOCUMENT_LISTS]).optional(),
+      offset: z.number().int().min(0).optional(),
+      limit: z.number().int().min(1).max(5000).optional(),
     }),
     raw,
   );
   const { plan, version } = await load(files, args);
+  if (args.part) {
+    // The plan as saved, a part at a time, for a plan too big to give whole.
+    if (args.part === "rest") {
+      const rest: Record<string, unknown> = { ...plan };
+      for (const list of DOCUMENT_LISTS) delete rest[list];
+      return { plan: args.plan, version, part: "rest", document: rest };
+    }
+    const all: unknown[] = plan[args.part];
+    const from = args.offset ?? 0;
+    // As many as fit in one answer, unless fewer were asked for.
+    let items = all.slice(from, from + (args.limit ?? all.length));
+    let size = 0;
+    const count = items.findIndex(
+      (item) => (size += JSON.stringify(item).length + 1) > ANSWER_BYTES - 2000,
+    );
+    if (count === 0)
+      throw new ToolError(
+        `One of the plan's ${args.part} is too big for one answer by itself.`,
+      );
+    if (count > 0) items = items.slice(0, count);
+    const next = from + items.length;
+    return {
+      plan: args.plan,
+      version,
+      part: args.part,
+      total: all.length,
+      offset: from,
+      items,
+      ...(next < all.length && {
+        more: `${all.length - next} more: ask again with \`offset: ${next}\`.`,
+      }),
+    };
+  }
   const include = new Set(args.include ?? []);
-  return {
+  const parts = DOCUMENT_LISTS.map(
+    (list) => `${list} (${plan[list].length})`,
+  ).join(", ");
+  const answer = {
     plan: args.plan,
     version,
     ...describePlan(plan),
@@ -203,6 +269,13 @@ export async function read(raw: unknown, files: PlanFiles) {
     ...(include.has("notes") && { notes: plan.notes }),
     ...(include.has("document") && { document: plan }),
   };
+  fits(
+    answer,
+    include.has("document")
+      ? `Read the saved plan a part at a time with \`part\` in place of \`include\`: ${parts}, or rest for everything else. A long part comes a page at a time.`
+      : "Leave something out of `include`. The fixtures function lists fixtures a page at a time, and `part` gives shapes or notes a page at a time.",
+  );
+  return answer;
 }
 
 export async function fixtures(raw: unknown, files: PlanFiles) {
@@ -213,11 +286,13 @@ export async function fixtures(raw: unknown, files: PlanFiles) {
       fields: z.array(z.string()).max(40).optional(),
       sortBy: z.array(z.string()).max(5).optional(),
       countBy: z.string().optional(),
+      offset: z.number().int().min(0).optional(),
+      limit: z.number().int().min(1).max(2000).optional(),
     }),
     raw,
   );
   const { plan, version } = await load(files, args);
-  const columns = planColumns(plan);
+  const columns = toolColumns(plan);
   const known = (key: string) => {
     if (!columns.some((column) => column.key === key))
       throw new ToolError(
@@ -248,11 +323,24 @@ export async function fixtures(raw: unknown, files: PlanFiles) {
       })),
     };
   }
+  const from = args.offset ?? 0;
+  const shown = chosen.slice(from, from + (args.limit ?? FIXTURES_AT_ONCE));
+  const next = from + shown.length;
+  const listed = describeFixtures(plan, shown, fields);
+  fits(
+    listed,
+    "Ask for fewer at once with `limit`, or fewer columns with `fields`.",
+  );
   return {
     version,
     of: plan.fixtures.length,
     matched: chosen.length,
-    fixtures: describeFixtures(plan, chosen, fields),
+    fixtures: listed,
+    // Left out of the answer when there are no more.
+    more:
+      next < chosen.length
+        ? `${chosen.length - next} more: ask again with \`offset: ${next}\`.`
+        : undefined,
   };
 }
 
@@ -329,6 +417,17 @@ export async function symbols(raw: unknown) {
 /** The largest picture, as base64, that AdamRMS passes on. */
 const PICTURE_BASE64_BYTES = 1_400_000;
 
+/** The same picture with each of red, green and blue kept to `shades` levels. White stays white. */
+function fewerShades(pixels: Uint8Array, shades: 32 | 16): Uint8Array {
+  const drop = shades === 32 ? 3 : 4;
+  const out = new Uint8Array(pixels.length);
+  for (let i = 0; i < pixels.length; i++) {
+    const top = pixels[i] >> drop;
+    out[i] = (top << drop) | (top >> (8 - 2 * drop));
+  }
+  return out;
+}
+
 export async function picture(raw: unknown, files: PlanFiles) {
   const args = input(
     z.strictObject({
@@ -395,14 +494,25 @@ export async function picture(raw: unknown, files: PlanFiles) {
     area,
     grid: args.grid ?? true,
   });
-  let width = args.widthPx ?? 1600;
+  const asked = args.widthPx ?? 1600;
+  let width = asked;
   for (;;) {
     const drawn = rasterise(svg, width);
-    const data = base64(
-      await encodePng(drawn.width, drawn.height, drawn.pixels),
-    );
+    // A busy plan makes a big file. Fewer shades of each colour, which can't be seen on a line
+    // drawing, is tried before a smaller picture, which can.
+    let data = "";
+    for (const shades of [256, 32, 16] as const) {
+      data = base64(
+        await encodePng(
+          drawn.width,
+          drawn.height,
+          shades === 256 ? drawn.pixels : fewerShades(drawn.pixels, shades),
+        ),
+      );
+      if (data.length <= PICTURE_BASE64_BYTES) break;
+    }
     if (data.length > PICTURE_BASE64_BYTES && width > 600) {
-      width = Math.round(width * 0.75);
+      width = Math.round(width * 0.8);
       continue;
     }
     return {
@@ -410,6 +520,13 @@ export async function picture(raw: unknown, files: PlanFiles) {
       picture: { mimeType: "image/png" as const, data },
       widthPx: drawn.width,
       heightPx: drawn.height,
+      ...(drawn.width < asked - 1 && {
+        smaller: `${asked} pixels across was asked for and this is ${drawn.width}, because ${
+          width < asked
+            ? "the plan has too much on it for a picture file that size"
+            : "a sheet this shape would have too many pixels"
+        }. To read small text, ask for part of the plan with \`area\` or \`position\`: that part is drawn at the full width.`,
+      }),
       layout,
       // The part of the plan in the picture, in millimetres: x left to right, y bottom to top.
       shows: {

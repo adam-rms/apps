@@ -13,10 +13,10 @@ import {
   addressText,
   distanceAlong,
   footprint,
-  planColumns,
   planRows,
   type Row,
 } from "../paperwork/rows";
+import { PLACE_COLUMNS, toolColumns } from "./select";
 
 const DIRECTIONS = ["upstage", "stage right", "downstage", "stage left"];
 /** A rotation as a word where it's one of the four ways, and as degrees otherwise. */
@@ -183,7 +183,8 @@ export function describeFixtures(
   rows: Row[],
   fields: string[] = DEFAULT_FIELDS,
 ) {
-  const columns = planColumns(plan);
+  const columns = toolColumns(plan);
+  const layers = new Map(plan.layers.map((layer) => [layer.id, layer.name]));
   const wanted = fields.map((key) => {
     const column = columns.find((column) => column.key === key);
     return { key, column };
@@ -206,13 +207,18 @@ export function describeFixtures(
         (type?.cells ?? 1) > 1
       )
         out[key] = labelText(fixture, key);
-      else if (column) out[key] = column.value(row);
+      // Where it is comes as numbers, below, whether asked for or not.
+      else if (column && !PLACE_COLUMNS.some((place) => place.key === key))
+        out[key] = column.value(row);
     }
+    out.layer = layers.get(fixture.layerId) ?? "";
     out.x = fixture.at.x;
     out.y = fixture.at.y;
     if (position && position.path.length > 1)
       out.alongMm = Math.round(distanceAlong(position, fixture));
-    if (fixture.z !== null) out.heightMm = fixture.z;
+    // Its own height, or its position's if it has none.
+    const height = fixture.z ?? position?.z ?? null;
+    if (height !== null) out.heightMm = height;
     out.facing = facingText(fixture.rotation);
     if (fixture.focus) out.focusAt = fixture.focus;
     if (!fixture.inUse) out.spare = true;

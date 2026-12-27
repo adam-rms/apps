@@ -141,6 +141,15 @@ const fixtureSet = z
       .describe(
         "Changes what kind of fixture it is, as add-fixtures names a type",
       ),
+    layer: layerName.describe(
+      "Moves it to this layer, which is made if the plan has none of that name. It keeps its id and everything else",
+    ),
+    position: z
+      .string()
+      .nullable()
+      .describe(
+        "Hangs it on this position, by name or id, without moving it, or null to take it off its position. A fixture on a bar belongs at a point on the bar, so move it there too",
+      ),
     venueOwned: z
       .boolean()
       .describe(
@@ -426,7 +435,7 @@ const STEPS = {
       layout: z.enum(["scaled", "schematic"]).optional(),
     })
     .describe(
-      "Moves things. A fixture moved onto a bar hangs on it, and one moved off hangs on none. A moved position takes its fixtures with it. In the schematic layout only the drawing changes",
+      "Moves things. A fixture moved onto a bar hangs on it, and one moved off a bar hangs on none. A fixture on a boom or a floor position is drawn beside it, so it stays on it wherever it is moved, unless it lands on a bar: set-fixtures with `position` changes that. A moved position takes its fixtures with it. In the schematic layout only the drawing changes",
     ),
   rotate: z
     .strictObject({
@@ -883,6 +892,16 @@ function setOnFixtures(
   if (set.inUse !== undefined) patch(() => ({ inUse: set.inUse }));
   if (set.fill !== undefined) patch(() => ({ fill: set.fill }));
   if (set.heightMm !== undefined) patch(() => ({ z: set.heightMm }));
+  if (set.layer !== undefined) {
+    const layer = layerOf(next, set.layer);
+    next = layer.plan;
+    patch(() => ({ layerId: layer.layerId }));
+  }
+  if (set.position !== undefined) {
+    const positionId =
+      set.position === null ? null : findPosition(next, set.position).id;
+    patch(() => ({ positionId }));
+  }
   if (set.venueOwned !== undefined)
     patch(() => ({ venueOwned: set.venueOwned }));
   if (set.assetUuid !== undefined) patch(() => ({ assetUuid: set.assetUuid }));
@@ -1386,11 +1405,38 @@ const DO: {
         );
       delta = { x: step.to.x - at.x, y: step.to.y - at.y };
     }
+    // A fixture let go within 150 mm of a bar hangs on it.
+    const moved = moveItems(plan, ids, delta!, layout, 150);
+    // Fixtures on a boom, or any position at one point, are drawn beside it and never on it. So
+    // one that lands on no other position still hangs where it did.
+    const onePoint = new Set(
+      plan.positions.filter((p) => p.path.length === 1).map((p) => p.id),
+    );
+    const before = new Map(plan.fixtures.map((f) => [f.id, f.positionId]));
+    let kept = 0;
+    let letGo = 0;
+    const fixtures = moved.fixtures.map((fixture) => {
+      const was = before.get(fixture.id) ?? null;
+      if (!ids.includes(fixture.id) || fixture.positionId !== null || !was)
+        return fixture;
+      if (onePoint.has(was)) {
+        kept++;
+        return { ...fixture, positionId: was };
+      }
+      letGo++;
+      return fixture;
+    });
     return {
-      // A fixture let go within 150 mm of a bar hangs on it.
-      plan: moveItems(plan, ids, delta!, layout, 150),
+      plan: { ...moved, fixtures },
       ids: [],
-      say: `Moved ${plural(ids.length, "thing")} by x ${delta!.x}, y ${delta!.y}.`,
+      say:
+        `Moved ${plural(ids.length, "thing")} by x ${delta!.x}, y ${delta!.y}.` +
+        (kept
+          ? ` ${plural(kept, "fixture")} still ${kept === 1 ? "hangs" : "hang"} on ${kept === 1 ? "its" : "their"} boom or floor position.`
+          : "") +
+        (letGo
+          ? ` ${plural(letGo, "fixture")} left ${letGo === 1 ? "its" : "their"} bar and now ${letGo === 1 ? "hangs" : "hang"} on no position.`
+          : ""),
     };
   },
 

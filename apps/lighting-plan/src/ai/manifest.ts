@@ -74,7 +74,7 @@ export const PROVIDES = [
     name: "read",
     summary:
       "Describes a lighting plan: its positions, fixture types, layers and sheet",
-    description: `Gives the plan's version, title block, sheet, layers, fixture types, counts, and every position with where it runs, its height and how many fixtures hang on it. Ask for more with \`include\`. For questions about fixtures, the fixtures function is better. ${GUIDE_FIRST}`,
+    description: `Gives the plan's version, title block, sheet, layers, fixture types, counts, and every position with where it runs, its height and how many fixtures hang on it. Ask for more with \`include\`, or for the plan exactly as it's saved, a part at a time, with \`part\`. For questions about fixtures, the fixtures function is better. ${GUIDE_FIRST}`,
     kind: "read",
     permission: "ORGANISATION_FILES.VIEW",
     handler: "planRead",
@@ -90,7 +90,35 @@ export const PROVIDES = [
             enum: ["fixtures", "shapes", "notes", "document"],
           },
           description:
-            "More to return: every fixture, the drawn shapes, the notes, or the whole plan document as it's saved (large)",
+            "More to return: every fixture, the drawn shapes, the notes, or the whole plan document as it's saved. A big plan's document is more than one answer holds: read it with `part`",
+        },
+        part: {
+          type: "string",
+          enum: [
+            "rest",
+            "layers",
+            "positions",
+            "fixtureTypes",
+            "fixtures",
+            "shapes",
+            "notes",
+            "backdrops",
+            "sheets",
+          ],
+          description:
+            "Gives one list of the saved plan document in place of the description, as `items`, with `total` and, if there are more, how to ask for them. rest is everything in the document that isn't one of those lists, such as its title block and sheet",
+        },
+        offset: {
+          type: "integer",
+          minimum: 0,
+          description: "With `part`: how many items to skip. 0 if left out",
+        },
+        limit: {
+          type: "integer",
+          minimum: 1,
+          maximum: 5000,
+          description:
+            "With `part`: the most items to give. Left out, as many as one answer holds",
         },
       },
       required: ["record", "uuid", "plan"],
@@ -100,7 +128,7 @@ export const PROVIDES = [
     name: "fixtures",
     summary: "Lists, filters or counts the fixtures on a lighting plan",
     description:
-      'Answers questions about a rig, such as which channels have no colour ({ "fixtures": { "where": [{ "field": "colour", "is": "empty" }] } }), what hangs on LX 2, or how many of each type there are ({ "countBy": "type" }). Each fixture comes with its id, where it is in millimetres, and the columns asked for. The guide function\'s `columns` topic lists the columns.',
+      'Answers questions about a rig, such as which channels have no colour ({ "fixtures": { "where": [{ "field": "colour", "is": "empty" }] } }), what hangs on LX 2, or how many of each type there are ({ "countBy": "type" }). Each fixture comes with its id, its layer, where it is and how high in millimetres, and the columns asked for. A long list comes 500 at a time. The guide function\'s `columns` topic lists the columns.',
     kind: "read",
     permission: "ORGANISATION_FILES.VIEW",
     handler: "planFixtures",
@@ -125,7 +153,18 @@ export const PROVIDES = [
         countBy: {
           type: "string",
           description:
-            "A column to count the chosen fixtures by, in place of listing them. Such as type, colour or position",
+            "A column to count the chosen fixtures by, in place of listing them. Such as type, colour, position or layer",
+        },
+        offset: {
+          type: "integer",
+          minimum: 0,
+          description: "How many fixtures to skip. 0 if left out",
+        },
+        limit: {
+          type: "integer",
+          minimum: 1,
+          maximum: 2000,
+          description: "The most fixtures to list. 500 if left out",
         },
       },
       required: ["record", "uuid", "plan"],
@@ -256,7 +295,8 @@ export const PROVIDES = [
           type: "integer",
           minimum: 300,
           maximum: 2400,
-          description: "The picture's width in pixels. 1600 if left out",
+          description:
+            "The picture's width in pixels. 1600 if left out. A picture of a busy plan can come back narrower, and says so in `smaller`: ask for part of the plan with `area` or `position` to see it larger",
         },
       },
       required: ["record", "uuid", "plan"],

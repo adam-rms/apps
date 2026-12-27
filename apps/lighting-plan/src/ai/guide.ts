@@ -3,7 +3,7 @@
 // is what makes a first plan come out right.
 import { REPORTS } from "../paperwork/reports";
 import { COLUMNS } from "../paperwork/rows";
-import { ToolError } from "./select";
+import { PLACE_COLUMNS, ToolError } from "./select";
 import { STEP_NAMES, stepSchemas, stepSummaries } from "./steps";
 
 const OVERVIEW = `# Lighting plans
@@ -177,6 +177,7 @@ export function guide(topic?: string) {
         key: column.key,
         label: column.label,
       })),
+      placeColumns: PLACE_COLUMNS,
       customColumns:
         'An organisation\'s own columns are "custom:<name>", such as custom:Rigger.',
       reports: REPORTS.map((report) => ({
