@@ -5,16 +5,18 @@ import {
   Center,
   Group,
   Loader,
+  Modal,
   Stack,
   Table,
   Text,
   Title,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { IconCopy, IconPlus } from "@tabler/icons-react";
+import { IconCopy, IconPackages, IconPlus } from "@tabler/icons-react";
 import { adamrms, errorMessage } from "./bridge";
 import { loadPlans, savePlan, type LoadedPlan } from "./data";
-import { newPlan, uid } from "./model";
+import { newPlan, type PlanDocument } from "./model";
+import { EquipmentPanel, planFromVenuePlan } from "./adamrms";
 
 /**
  * The record's plans: a project's, or on a location the venue's own, such as its house rig. This
@@ -26,6 +28,8 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [venuePlans, setVenuePlans] = useState<LoadedPlan[]>([]);
+  const [equipmentOf, setEquipmentOf] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const { canWriteFiles: canWrite, record, storage } = adamrms().context;
   const onLocation = record.type === "location";
 
@@ -39,7 +43,7 @@ export default function App() {
     setCreating(true);
     try {
       const plan = from
-        ? { ...from.plan, id: uid() }
+        ? planFromVenuePlan(from.plan, from.plan.name)
         : newPlan(`Lighting plan ${(plans?.length ?? 0) + 1}`);
       const file = await savePlan(plan, null);
       setPlans((current) => [...(current ?? []), { plan, file }]);
@@ -50,6 +54,30 @@ export default function App() {
       });
     } finally {
       setCreating(false);
+    }
+  };
+
+  const open = plans?.find(({ plan }) => plan.id === equipmentOf);
+
+  /** Keeps and saves a plan the equipment panel changed, such as a fixture type's asset type. */
+  const change = async (plan: PlanDocument) => {
+    if (!open) return;
+    const replace = (next: LoadedPlan) =>
+      setPlans((current) =>
+        (current ?? []).map((item) => (item.plan.id === plan.id ? next : item)),
+      );
+    replace({ plan, file: open.file });
+    setSaving(true);
+    try {
+      replace({ plan, file: await savePlan(plan, open.file) });
+    } catch (e) {
+      replace(open);
+      notifications.show({
+        color: "red",
+        message: `Couldn't save the plan. ${errorMessage(e)}`,
+      });
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -106,6 +134,7 @@ export default function App() {
               <Table.Th>Name</Table.Th>
               <Table.Th>Fixtures</Table.Th>
               <Table.Th>Scale</Table.Th>
+              <Table.Th />
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
@@ -114,11 +143,34 @@ export default function App() {
                 <Table.Td>{plan.name}</Table.Td>
                 <Table.Td>{plan.fixtures.length}</Table.Td>
                 <Table.Td>1:{plan.page.scale}</Table.Td>
+                <Table.Td ta="right">
+                  <Button
+                    variant="default"
+                    size="xs"
+                    leftSection={<IconPackages size={16} />}
+                    onClick={() => setEquipmentOf(plan.id)}
+                  >
+                    Equipment
+                  </Button>
+                </Table.Td>
               </Table.Tr>
             ))}
           </Table.Tbody>
         </Table>
       )}
+      <Modal
+        opened={!!open}
+        onClose={() => setEquipmentOf(null)}
+        title={open?.plan.name}
+        size="60rem"
+      >
+        {open && (
+          <EquipmentPanel
+            plan={open.plan}
+            onChange={canWrite && !saving ? change : undefined}
+          />
+        )}
+      </Modal>
     </Stack>
   );
 }
