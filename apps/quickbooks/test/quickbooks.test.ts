@@ -104,7 +104,7 @@ describe("QuickBooks Online", () => {
     await quickbooks.onIssued({ output: CREDIT_NOTE }, ctx);
     expect(store.get("invoice:cn-1")).toMatchObject({
       id: "cm-1",
-      totals: { service: 10000, adamrms: 12000 },
+      totals: { service: 10000, own: 12000 },
     });
     expect(warn).toHaveBeenCalledTimes(2);
     const panel = await quickbooks.invoicePanel(

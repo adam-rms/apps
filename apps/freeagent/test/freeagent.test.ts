@@ -128,7 +128,7 @@ describe("FreeAgent", () => {
       id: "54",
       totals: {
         service: 130050,
-        adamrms: 155060,
+        own: 155060,
         currency: "GBP",
         taxName: "VAT",
       },
@@ -157,7 +157,7 @@ describe("FreeAgent", () => {
     await freeagent.onIssued({ output: CREDIT_NOTE }, ctx);
     expect(markedAsSent(credit)).toBe(false);
     expect(store.get("invoice:cn-1")).toMatchObject({
-      totals: { service: 10000, adamrms: 12000 },
+      totals: { service: 10000, own: 12000 },
     });
     warn.mockRestore();
   });

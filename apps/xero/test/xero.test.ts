@@ -244,7 +244,7 @@ describe("Xero", () => {
       id: "xero-inv-1",
       totals: {
         service: 130050,
-        adamrms: 155060,
+        own: 155060,
         currency: "GBP",
         taxName: "VAT",
       },

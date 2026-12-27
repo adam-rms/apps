@@ -72,8 +72,8 @@ function minorTotal(total, currency) {
 function differingTotals(invoice, total) {
   const service = minorTotal(total, invoice.currency);
   if (service === null || typeof invoice.gross !== "number") return null;
-  const adamrms = Math.abs(invoice.gross);
-  return service === adamrms ? null : { service, adamrms };
+  const own = Math.abs(invoice.gross);
+  return service === own ? null : { service, own };
 }
 
 function money(minor, currency) {
@@ -252,7 +252,7 @@ async function send(invoice, ctx, anyway = false) {
           " as " +
           money(totals.service, invoice.currency) +
           ", but it's " +
-          money(totals.adamrms, invoice.currency) +
+          money(totals.own, invoice.currency) +
           " in AdamRMS",
       );
     }
@@ -290,7 +290,7 @@ export async function invoicePanel(event, ctx) {
           " has this as " +
           money(sent.totals.service, sent.totals.currency) +
           ", but it's " +
-          money(sent.totals.adamrms, sent.totals.currency) +
+          money(sent.totals.own, sent.totals.currency) +
           " in AdamRMS. Check the " +
           sent.totals.taxName +
           " settings in " +
