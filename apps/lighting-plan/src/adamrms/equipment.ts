@@ -9,7 +9,7 @@ export interface EquipmentRow {
   fixtureTypeIds: string[];
   /** The first of those fixture types' names, until the asset type's own name is known. */
   name: string;
-  /** Fixtures of it on the plan, spares and unused ones included. */
+  /** Fixtures of it on the plan, spares and unused ones included. The venue's own are left out. */
   needed: number;
 }
 
@@ -19,11 +19,15 @@ export interface Equipment {
   unlinked: { fixtureTypeId: string; name: string; needed: number }[];
 }
 
-/** Counts the plan's fixtures by the asset type their fixture type is. */
+/**
+ * Counts the plan's fixtures by the asset type their fixture type is. Fixtures that are the
+ * venue's own, such as its house rig, aren't counted: the project doesn't have to bring them.
+ */
 export function equipmentNeeded(plan: PlanDocument): Equipment {
   const counts = new Map<string, number>();
   for (const fixture of plan.fixtures)
-    counts.set(fixture.typeId, (counts.get(fixture.typeId) ?? 0) + 1);
+    if (!fixture.venueOwned)
+      counts.set(fixture.typeId, (counts.get(fixture.typeId) ?? 0) + 1);
 
   const rows = new Map<string, EquipmentRow>();
   const unlinked: Equipment["unlinked"] = [];

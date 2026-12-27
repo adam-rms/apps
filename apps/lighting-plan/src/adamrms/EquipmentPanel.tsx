@@ -241,8 +241,11 @@ export function EquipmentPanel({
   const rows = new Map(stock?.rows.map((row) => [row.assetTypeUuid, row]));
   const toAdd = (stock?.rows ?? []).filter((row) => row.toAdd > 0);
   const canAdd = onProject && can("project-lines.add") && !!stock?.linesRead;
+  // The venue's own fixtures aren't equipment the project needs.
+  const ours = plan.fixtures.filter((fixture) => !fixture.venueOwned);
+  const venueOwned = plan.fixtures.length - ours.length;
   const used = plan.fixtureTypes.filter((type) =>
-    plan.fixtures.some((fixture) => fixture.typeId === type.id),
+    ours.some((fixture) => fixture.typeId === type.id),
   );
   const faulty = plan.fixtures.filter((fixture) => faults.has(fixture.id));
 
@@ -308,7 +311,11 @@ export function EquipmentPanel({
       )}
 
       {used.length === 0 ? (
-        <Text c="dimmed">No fixtures on this plan yet.</Text>
+        <Text c="dimmed">
+          {venueOwned
+            ? "Every fixture on this plan is the venue's own."
+            : "No fixtures on this plan yet."}
+        </Text>
       ) : (
         <Table>
           <Table.Thead>
@@ -355,7 +362,7 @@ export function EquipmentPanel({
                     )}
                   </Table.Td>
                   <Table.Td ta="right">
-                    {plan.fixtures.filter((f) => f.typeId === type.id).length}
+                    {ours.filter((f) => f.typeId === type.id).length}
                   </Table.Td>
                   {onProject && (
                     <Table.Td ta="right">
@@ -392,6 +399,13 @@ export function EquipmentPanel({
             })}
           </Table.Tbody>
         </Table>
+      )}
+
+      {venueOwned > 0 && used.length > 0 && (
+        <Text size="sm" c="dimmed">
+          {count(venueOwned, "fixture is", "fixtures are")} the venue's own, so{" "}
+          {venueOwned === 1 ? "it isn't" : "they aren't"} counted here.
+        </Text>
       )}
 
       {equipment.unlinked.length > 0 && can("asset-types.list") && (

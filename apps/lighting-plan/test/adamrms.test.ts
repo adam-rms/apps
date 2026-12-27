@@ -83,6 +83,7 @@ function rigged(): PlanDocument {
       notes: "",
       custom: {},
       assetUuid,
+      venueOwned: false,
     });
   fixture("1", "profile", "asset-1");
   fixture("2", "profile", "asset-2");
@@ -130,6 +131,20 @@ describe("what a plan needs", () => {
         },
       ],
       unlinked: [{ fixtureTypeId: "spot", name: "Follow spot", needed: 1 }],
+    });
+  });
+
+  it("leaves out the venue's own fixtures", () => {
+    const plan = rigged();
+    plan.fixtures[0].venueOwned = true;
+    plan.fixtures[3].venueOwned = true;
+    plan.fixtures[4].venueOwned = true;
+    plan.fixtures[5].venueOwned = true;
+    expect(equipmentNeeded(plan)).toEqual({
+      rows: [
+        expect.objectContaining({ assetTypeUuid: "at-profile", needed: 2 }),
+      ],
+      unlinked: [],
     });
   });
 
@@ -410,7 +425,10 @@ describe("starting from a venue's plan", () => {
     const plan = planFromVenuePlan(venue, "Spring show");
     expect(plan.id).not.toBe(venue.id);
     expect(plan.name).toBe("Spring show");
-    expect(plan.fixtures).toEqual(venue.fixtures);
+    expect(plan.fixtures).toEqual(
+      venue.fixtures.map((fixture) => ({ ...fixture, venueOwned: true })),
+    );
+    expect(equipmentNeeded(plan)).toEqual({ rows: [], unlinked: [] });
     expect(plan.fixtureTypes).toEqual(venue.fixtureTypes);
     expect(plan.info).toMatchObject({
       venue: "Rig plan",
