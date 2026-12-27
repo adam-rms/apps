@@ -11,10 +11,11 @@ import {
   Title,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { IconCopy, IconPlus } from "@tabler/icons-react";
+import { IconCopy, IconPlus, IconTable } from "@tabler/icons-react";
 import { adamrms, errorMessage } from "./bridge";
 import { loadPlans, savePlan, type LoadedPlan } from "./data";
 import { newPlan, uid } from "./model";
+import { PaperworkPage } from "./paperwork/PaperworkPage";
 
 /**
  * The record's plans: a project's, or on a location the venue's own, such as its house rig. This
@@ -26,6 +27,7 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [venuePlans, setVenuePlans] = useState<LoadedPlan[]>([]);
+  const [paperworkFor, setPaperworkFor] = useState<string | null>(null);
   const { canWriteFiles: canWrite, record, storage } = adamrms().context;
   const onLocation = record.type === "location";
 
@@ -64,6 +66,18 @@ export default function App() {
       <Center h={200}>
         <Loader />
       </Center>
+    );
+
+  const paperwork = plans.find(({ plan }) => plan.id === paperworkFor);
+  if (paperwork)
+    return (
+      <PaperworkPage
+        loaded={paperwork}
+        onClose={(saved) => {
+          setPlans(plans.map((old) => (old === paperwork ? saved : old)));
+          setPaperworkFor(null);
+        }}
+      />
     );
 
   return (
@@ -106,6 +120,7 @@ export default function App() {
               <Table.Th>Name</Table.Th>
               <Table.Th>Fixtures</Table.Th>
               <Table.Th>Scale</Table.Th>
+              <Table.Th />
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
@@ -114,6 +129,16 @@ export default function App() {
                 <Table.Td>{plan.name}</Table.Td>
                 <Table.Td>{plan.fixtures.length}</Table.Td>
                 <Table.Td>1:{plan.page.scale}</Table.Td>
+                <Table.Td ta="right">
+                  <Button
+                    variant="default"
+                    size="xs"
+                    leftSection={<IconTable size={16} />}
+                    onClick={() => setPaperworkFor(plan.id)}
+                  >
+                    Open paperwork
+                  </Button>
+                </Table.Td>
               </Table.Tr>
             ))}
           </Table.Tbody>

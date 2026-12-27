@@ -1,0 +1,578 @@
+import { describe, expect, it } from "vitest";
+import {
+  newPlan,
+  planDocumentSchema,
+  type Fixture,
+  type PlanDocument,
+} from "../src/model";
+import { checkPlan } from "../src/paperwork/checks";
+import { reportToCsv } from "../src/paperwork/csv";
+import {
+  fillSequence,
+  orderForSequence,
+  parseAddress,
+  renumberUnits,
+  setFixtureField,
+} from "../src/paperwork/edits";
+import { reportToPdf } from "../src/paperwork/pdf";
+import {
+  buildCustomReport,
+  buildReport,
+  cutsPerSheet,
+  newLayout,
+  parseFrameSize,
+  readLayouts,
+} from "../src/paperwork/reports";
+import { compareText, planColumns, planRows } from "../src/paperwork/rows";
+
+/**
+ * Two bars and a boom. LX 1 has three profiles and a spare, LX 2 has two 16-address LED washes
+ * and a fresnel, and a hazer stands on no position.
+ */
+function rig(): PlanDocument {
+  const plan = newPlan("Rig plan");
+  const layerId = plan.layers[2].id;
+  const fixture = (
+    id: string,
+    typeId: string,
+    positionId: string | null,
+    x: number,
+    rest: Partial<Fixture> = {},
+  ) => ({ id, layerId, typeId, positionId, at: { x, y: 0 }, ...rest });
+  return planDocumentSchema.parse({
+    ...plan,
+    info: { show: "Winter show", venue: "Town Hall", designer: "A Designer" },
+    positions: [
+      {
+        id: "lx1",
+        layerId,
+        name: "LX 1",
+        kind: "bar",
+        path: [
+          { x: -4000, y: 0 },
+          { x: 4000, y: 0 },
+        ],
+        safeWorkingLoadKg: 20,
+        z: 6000,
+      },
+      {
+        id: "lx2",
+        layerId,
+        name: "LX 2",
+        kind: "bar",
+        numberedFrom: "end",
+        path: [
+          { x: -4000, y: 2000 },
+          { x: 4000, y: 2000 },
+        ],
+      },
+    ],
+    fixtureTypes: [
+      {
+        id: "profile",
+        name: "Profile 26°",
+        manufacturer: "Acme",
+        wattage: 750,
+        weightKg: 6.4,
+        frameSize: "159 x 159 mm",
+        symbol: { path: "M0 0" },
+      },
+      {
+        id: "fresnel",
+        name: "Fresnel 1.2 kW",
+        wattage: 1200,
+        weightKg: 5,
+        frameSize: "185 mm",
+        symbol: { path: "M0 0" },
+      },
+      {
+        id: "wash",
+        name: "LED wash",
+        wattage: 180,
+        weightKg: 8,
+        modes: [
+          { name: "Standard", addresses: 16 },
+          { name: "Extended", addresses: 24 },
+        ],
+        symbol: { path: "M0 0" },
+      },
+      { id: "hazer", name: "Hazer", symbol: { path: "M0 0" } },
+    ],
+    fixtures: [
+      fixture("a", "profile", "lx1", 3000, {
+        unit: "3",
+        channel: "10",
+        dimmer: "12",
+        address: 12,
+        circuit: "A1",
+        colour: "L201",
+        purpose: "Front warm",
+      }),
+      fixture("b", "profile", "lx1", -3000, {
+        unit: "1",
+        channel: "2",
+        dimmer: "5",
+        address: 5,
+        circuit: "A1",
+        colour: "L201 + R119",
+        gobo: "Breakup",
+        accessories: ["Iris"],
+      }),
+      fixture("c", "profile", "lx1", 0, {
+        unit: "2",
+        channel: "(45)",
+        address: 6,
+        colour: "L201",
+      }),
+      fixture("d", "profile", "lx1", 3500, { unit: "4", inUse: false }),
+      fixture("e", "wash", "lx2", -2000, {
+        channel: "101",
+        universe: 2,
+        address: 1,
+        mode: "Standard",
+      }),
+      fixture("f", "wash", "lx2", 2000, {
+        channel: "102",
+        universe: 2,
+        address: 17,
+        mode: "Standard",
+      }),
+      fixture("g", "fresnel", "lx2", 0, {
+        channel: "11",
+        dimmer: "20",
+        colour: "L201",
+        custom: { Phase: "L2" },
+      }),
+      fixture("h", "hazer", null, 0, { channel: "201", address: 100 }),
+    ],
+  });
+}
+
+const column = (report: { sections: { rows: string[][] }[] }, index: number) =>
+  report.sections.flatMap((section) => section.rows.map((row) => row[index]));
+
+describe("sorting", () => {
+  it("reads numbers as numbers, ignores brackets and puts blanks last", () => {
+    const sorted = ["10", "", "2", "(45)", "12a", "12"].sort(compareText);
+    expect(sorted).toEqual(["2", "10", "12", "12a", "(45)", ""]);
+  });
+});
+
+describe("reports", () => {
+  it("lists the lights in use by channel in the channel hookup", () => {
+    const report = buildReport(rig(), "channel-hookup");
+    expect(report.columns.slice(0, 3)).toEqual([
+      "Channel",
+      "Dimmer",
+      "Address",
+    ]);
+    expect(column(report, 0)).toEqual([
+      "2",
+      "10",
+      "11",
+      "(45)",
+      "101",
+      "102",
+      "201",
+    ]);
+    expect(report.sections[0].rows[0].slice(0, 6)).toEqual([
+      "2",
+      "5",
+      "1/5",
+      "LX 1",
+      "1",
+      "Profile 26°",
+    ]);
+  });
+
+  it("lists every light by position and unit in the instrument schedule, marking spares", () => {
+    const report = buildReport(rig(), "instrument-schedule");
+    expect(report.sections.map((section) => section.heading)).toEqual([
+      "LX 1",
+      "LX 2",
+      "No position",
+    ]);
+    expect(report.sections[0].rows.map((row) => row[0])).toEqual([
+      "1",
+      "2",
+      "3",
+      "4",
+    ]);
+    expect(report.sections[0].rows[3].at(-1)).toBe("Spare");
+  });
+
+  it("shows free addresses between the ones in use", () => {
+    const report = buildReport(rig(), "address-schedule");
+    const [one, two, dimmers] = report.sections;
+    expect(one.heading).toBe("Universe 1");
+    expect(one.rows.map((row) => row[0])).toEqual([
+      "1 to 4",
+      "5",
+      "6",
+      "7 to 11",
+      "12",
+      "13 to 99",
+      "100",
+      "101 to 512",
+    ]);
+    expect(one.footer![0]).toBe("4 used, 508 free");
+    expect(two.rows.map((row) => row[0])).toEqual([
+      "1 to 16",
+      "17 to 32",
+      "33 to 512",
+    ]);
+    expect(dimmers.heading).toBe("Dimmers with no address");
+    expect(dimmers.rows).toHaveLength(1);
+  });
+
+  it("counts each type with its spares, power and weight in the equipment list", () => {
+    const report = buildReport(rig(), "equipment-list");
+    expect(
+      report.sections[0].rows.find((row) => row[0] === "Profile 26°"),
+    ).toEqual(["Profile 26°", "Acme", "3", "1", "4", "3000", "25.6"]);
+    expect(report.footer).toEqual(["Total", "", "7", "1", "8", "4560", "46.6"]);
+  });
+
+  it("adds up the load on each circuit", () => {
+    const report = buildReport(rig(), "circuit-schedule");
+    expect(report.sections).toHaveLength(1);
+    expect(report.sections[0].heading).toBe("Circuit A1");
+    expect(report.sections[0].footer!.at(-1)).toBe("1500");
+  });
+
+  it("works out the sheets of colour from frame sizes", () => {
+    expect(parseFrameSize("159 x 159 mm")).toEqual({
+      widthMm: 159,
+      heightMm: 159,
+    });
+    expect(parseFrameSize('7.5"')).toEqual({ widthMm: 190.5, heightMm: 190.5 });
+    expect(parseFrameSize("big")).toBeNull();
+    expect(
+      cutsPerSheet(
+        { widthMm: 159, heightMm: 159 },
+        { widthMm: 1220, heightMm: 530 },
+      ),
+    ).toBe(21);
+    expect(
+      cutsPerSheet(
+        { widthMm: 600, heightMm: 300 },
+        { widthMm: 1220, heightMm: 530 },
+      ),
+    ).toBe(2);
+
+    const report = buildReport(rig(), "colour-cut-list");
+    // The spare's colour isn't cut. L201 is in three profiles and the fresnel.
+    expect(report.sections[0].rows).toEqual([
+      ["L201", "159 x 159 mm", "3", "21", "0.14", "1"],
+      ["L201", "185 mm", "1", "12", "0.08", ""],
+      ["R119", "159 x 159 mm", "1", "21", "0.05", "1"],
+    ]);
+    expect(report.footer!.at(-1)).toBe("2");
+  });
+
+  it("counts gobos and accessories", () => {
+    const report = buildReport(rig(), "gobo-accessory-list");
+    expect(report.sections).toEqual([
+      { heading: "Gobos", rows: [["Breakup", "Profile 26°", "1"]] },
+      { heading: "Accessories", rows: [["Iris", "Profile 26°", "1"]] },
+    ]);
+  });
+
+  it("totals each position against its safe working load", () => {
+    const report = buildReport(rig(), "position-summary");
+    expect(report.sections[0].rows[0]).toEqual([
+      "LX 1",
+      "6",
+      "4",
+      "25.6",
+      "20",
+      "Over",
+      "3000",
+    ]);
+    expect(report.sections[0].rows[2][0]).toBe("No position");
+  });
+
+  it("lists the patch with each fixture's address count", () => {
+    const report = buildReport(rig(), "patch");
+    expect(
+      report.sections[0].rows.find((row) => row[0] === "102")!.slice(0, 6),
+    ).toEqual(["102", "2", "17", "16", "LED wash", "Standard"]);
+  });
+
+  it("builds a custom report with groups, totals and custom fields", () => {
+    const plan = rig();
+    expect(planColumns(plan).at(-1)!.key).toBe("custom:Phase");
+    const report = buildCustomReport(plan, {
+      ...newLayout("x"),
+      name: "By type",
+      columns: ["channel", "custom:Phase", "wattage"],
+      sortBy: ["channel"],
+      groupBy: "type",
+      totals: true,
+      includeSpares: true,
+    });
+    expect(report.columns).toEqual(["Channel", "Phase", "Wattage"]);
+    expect(report.sections.map((section) => section.heading)).toEqual([
+      "Type: Fresnel 1.2 kW",
+      "Type: Hazer",
+      "Type: LED wash",
+      "Type: Profile 26°",
+    ]);
+    expect(report.sections[0].rows).toEqual([["11", "L2", "1200"]]);
+    expect(report.sections[3].footer).toEqual(["4 fixtures", "", "3000"]);
+    expect(report.footer).toEqual(["8 fixtures", "", "4560"]);
+  });
+
+  it("drops anything that isn't a layout when reading saved layouts", () => {
+    expect(readLayouts("nonsense")).toEqual([]);
+    expect(
+      readLayouts([{ id: "a", name: "Mine", columns: ["unit", 3] }, null, {}]),
+    ).toEqual([
+      { ...newLayout("a"), name: "Mine", columns: ["unit"], sortBy: [] },
+    ]);
+  });
+});
+
+describe("output", () => {
+  it("writes CSV with a section column and quotes what needs it", () => {
+    const plan = rig();
+    plan.fixtures[0].purpose = 'Front, "warm"';
+    const csv = reportToCsv(buildReport(plan, "instrument-schedule"));
+    const lines = csv.split("\r\n");
+    expect(lines[0]).toBe(
+      "Section,Unit,Type,Purpose,Channel,Dimmer,Address,Circuit,Colour,Frost,Gobo,Accessories,Notes",
+    );
+    expect(lines[3]).toBe(
+      'LX 1,3,Profile 26°,"Front, ""warm""",10,12,1/12,A1,L201,,,,',
+    );
+    expect(lines).toHaveLength(1 + 8 + 1);
+    // No totals rows, so every line is a fixture.
+    expect(reportToCsv(buildReport(plan, "equipment-list"))).not.toContain(
+      "\r\nTotal,",
+    );
+  });
+
+  it("writes a PDF, onto more pages when the table is long", () => {
+    const plan = rig();
+    const one = reportToPdf(buildReport(plan, "channel-hookup"), plan, {
+      paper: "a4",
+      landscape: false,
+    });
+    expect(new TextDecoder().decode(one.slice(0, 5))).toBe("%PDF-");
+    const pages = (pdf: ArrayBuffer) =>
+      new TextDecoder("latin1").decode(pdf).match(/\/Type \/Page\b/g)!.length;
+    expect(pages(one)).toBe(1);
+
+    const template = plan.fixtures[0];
+    plan.fixtures = Array.from({ length: 300 }, (_, index) => ({
+      ...template,
+      id: `f${index}`,
+      channel: String(index + 1),
+    }));
+    const long = reportToPdf(buildReport(plan, "channel-hookup"), plan, {
+      paper: "letter",
+      landscape: true,
+    });
+    expect(pages(long)).toBeGreaterThan(3);
+    // An empty report still prints.
+    plan.fixtures = [];
+    expect(
+      pages(
+        reportToPdf(buildReport(plan, "patch"), plan, {
+          paper: "a3",
+          landscape: false,
+        }),
+      ),
+    ).toBe(1);
+  });
+});
+
+describe("edits", () => {
+  it("sets a field on several fixtures and leaves the plan it was given alone", () => {
+    const plan = rig();
+    const result = setFixtureField(plan, ["a", "b"], "colour", " L202 ");
+    expect(
+      result.ok && result.plan.fixtures.map((f) => f.colour).slice(0, 3),
+    ).toEqual(["L202", "L202", "L201"]);
+    expect(plan.fixtures[0].colour).toBe("L201");
+    expect(result.ok && planDocumentSchema.safeParse(result.plan).success).toBe(
+      true,
+    );
+  });
+
+  it("reads addresses with or without a universe", () => {
+    expect(parseAddress("101")).toEqual({ universe: null, address: 101 });
+    expect(parseAddress("2/101")).toEqual({ universe: 2, address: 101 });
+    expect(parseAddress("")).toEqual({ universe: null, address: null });
+    expect(parseAddress("513")).toBeNull();
+    expect(parseAddress("one")).toBeNull();
+
+    const plan = rig();
+    const moved = setFixtureField(plan, ["e"], "address", "40");
+    expect(moved.ok && moved.plan.fixtures[4]).toMatchObject({
+      universe: 2,
+      address: 40,
+    });
+    const cleared = setFixtureField(plan, ["e"], "address", "");
+    expect(cleared.ok && cleared.plan.fixtures[4]).toMatchObject({
+      universe: null,
+      address: null,
+    });
+    expect(setFixtureField(plan, ["e"], "address", "600")).toMatchObject({
+      ok: false,
+    });
+  });
+
+  it("sets position, type, spare, accessories and custom fields as typed", () => {
+    let plan = rig();
+    const set = (key: string, value: string) => {
+      const result = setFixtureField(plan, ["h"], key, value);
+      if (!result.ok) throw new Error(result.message);
+      plan = result.plan;
+      return plan.fixtures[7];
+    };
+    expect(set("position", "LX 2").positionId).toBe("lx2");
+    expect(set("position", "").positionId).toBeNull();
+    expect(set("type", "fresnel").typeId).toBe("fresnel");
+    expect(set("inUse", "Spare").inUse).toBe(false);
+    expect(set("accessories", "Barn door, Top hat").accessories).toEqual([
+      "Barn door",
+      "Top hat",
+    ]);
+    expect(set("custom:Phase", "L3").custom).toEqual({ Phase: "L3" });
+    expect(set("custom:Phase", "").custom).toEqual({});
+    expect(setFixtureField(plan, ["h"], "position", "Nowhere")).toMatchObject({
+      ok: false,
+    });
+    expect(setFixtureField(plan, ["h"], "unit", "x".repeat(21))).toMatchObject({
+      ok: false,
+    });
+    expect(setFixtureField(plan, ["h"], "wattage", "5")).toMatchObject({
+      ok: false,
+    });
+  });
+
+  it("numbers units along each position, from the end it numbers from", () => {
+    const plan = renumberUnits(rig(), ["lx1", "lx2"]);
+    const units = Object.fromEntries(plan.fixtures.map((f) => [f.id, f.unit]));
+    // LX 1 from its start (x -4000): b, c, a, d. LX 2 from its end: f, g, e.
+    expect(units).toMatchObject({
+      b: "1",
+      c: "2",
+      a: "3",
+      d: "4",
+      f: "1",
+      g: "2",
+      e: "3",
+      h: "",
+    });
+    const continuous = renumberUnits(rig(), ["lx1", "lx2"], true);
+    expect(continuous.fixtures.find((f) => f.id === "e")!.unit).toBe("7");
+  });
+
+  it("fills channels in sequence by position and unit", () => {
+    const plan = rig();
+    const rows = orderForSequence(plan, ["a", "b", "c"], "position");
+    expect(rows.map((row) => row.fixture.id)).toEqual(["b", "c", "a"]);
+    const result = fillSequence(plan, rows, {
+      field: "channel",
+      start: 21,
+      step: 2,
+    });
+    expect(
+      result.ok && result.plan.fixtures.slice(0, 3).map((f) => f.channel),
+    ).toEqual(["25", "21", "23"]);
+    expect(
+      fillSequence(plan, rows, { field: "channel", start: 1.5, step: 1 }),
+    ).toMatchObject({ ok: false });
+  });
+
+  it("fills addresses by each fixture's address count, into the next universe when one is full", () => {
+    const plan = rig();
+    const rows = orderForSequence(plan, ["e", "f", "g"], "plan");
+    const result = fillSequence(plan, rows, {
+      field: "address",
+      universe: 3,
+      start: 490,
+    });
+    expect(
+      result.ok &&
+        result.plan.fixtures.slice(4, 7).map((f) => [f.universe, f.address]),
+    ).toEqual([
+      [3, 490],
+      [4, 1],
+      [4, 17],
+    ]);
+  });
+});
+
+describe("checks", () => {
+  it("finds nothing wrong with a tidy patch", () => {
+    const plan = rig();
+    plan.fixtures = plan.fixtures.filter((f) => ["e", "f"].includes(f.id));
+    expect(checkPlan(renumberUnits(plan, ["lx2"]))).toEqual([]);
+  });
+
+  it("flags what the example rig gets wrong", () => {
+    const kinds = checkPlan(rig()).map((issue) => issue.kind);
+    // LX 1 is over its load, the hazer is on no position and LX 2 has no unit numbers.
+    expect(kinds).toEqual(["OVER_LOAD", "NO_POSITION", "NO_UNIT"]);
+  });
+
+  it("flags shared channels, overlapping addresses and a universe that overflows", () => {
+    const plan = rig();
+    const [a, b, , , e, f] = plan.fixtures;
+    b.channel = a.channel;
+    f.address = 10;
+    e.address = 500;
+    const issues = checkPlan(plan);
+    const by = (kind: string) => issues.filter((issue) => issue.kind === kind);
+    expect(by("DUPLICATE_CHANNEL")[0]).toMatchObject({
+      level: "warning",
+      fixtureIds: ["a", "b"],
+    });
+    expect(by("OVER_512")[0].fixtureIds).toEqual(["e"]);
+    expect(by("OVER_512")[0].message).toContain("2/500 to 515");
+    expect(by("ADDRESS_OVERLAP")).toHaveLength(0);
+    f.address = 490;
+    expect(
+      checkPlan(plan).find((issue) => issue.kind === "ADDRESS_OVERLAP")!
+        .fixtureIds,
+    ).toEqual(["f", "e"]);
+  });
+
+  it("treats fixtures sharing a channel and an address as one patch, and ignores spares", () => {
+    const plan = rig();
+    const [a, b, , d] = plan.fixtures;
+    b.channel = a.channel;
+    b.address = a.address;
+    d.address = a.address;
+    expect(
+      checkPlan(plan).some((issue) => issue.kind === "ADDRESS_OVERLAP"),
+    ).toBe(false);
+    d.inUse = true;
+    expect(
+      checkPlan(plan).some((issue) => issue.kind === "ADDRESS_OVERLAP"),
+    ).toBe(true);
+  });
+
+  it("flags missing channel, address, mode and type", () => {
+    const plan = rig();
+    const [a, , , , e] = plan.fixtures;
+    a.channel = "";
+    a.address = null;
+    a.dimmer = "";
+    e.mode = "";
+    plan.fixtures[7].typeId = "gone";
+    const kinds = checkPlan(plan).map((issue) => issue.kind);
+    expect(kinds).toEqual(
+      expect.arrayContaining([
+        "NO_CHANNEL",
+        "NO_ADDRESS",
+        "NO_MODE",
+        "NO_TYPE",
+      ]),
+    );
+    expect(planRows(plan)[7].type).toBeUndefined();
+  });
+});
