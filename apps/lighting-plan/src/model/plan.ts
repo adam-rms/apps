@@ -87,3 +87,41 @@ export function readPlan(raw: unknown): ReadPlanResult {
 
   return { ok: true, plan };
 }
+
+const THINGS: Record<string, string> = {
+  layers: "a layer",
+  positions: "a position",
+  fixtureTypes: "a fixture type",
+  fixtures: "a fixture",
+  shapes: "a shape",
+  notes: "a note",
+  backdrops: "a picture",
+  sheets: "a sheet",
+  page: "the page setup",
+  info: "the title block",
+};
+
+/**
+ * Why a plan can't be saved, in words for the member, or null if it can. A plan that `readPlan`
+ * would refuse is never written, so what's saved can always be opened again.
+ */
+export function planProblem(plan: PlanDocument): string | null {
+  const parsed = planDocumentSchema.safeParse(plan);
+  if (parsed.success) return null;
+  const issue = parsed.error.issues[0];
+  const thing = THINGS[String(issue.path[0])] ?? "the plan";
+  const names = issue.path.filter((part) => typeof part === "string");
+  const what =
+    names.length > 1 ? `The "${String(names.at(-1))}" of ${thing}` : "The plan";
+  const why =
+    issue.code === "too_big" && issue.origin === "string"
+      ? `is longer than ${issue.maximum} characters`
+      : issue.code === "too_big" && issue.origin === "array"
+        ? `has more than ${issue.maximum} of these: ${String(names.at(-1))}`
+        : issue.code === "too_big"
+          ? `is more than ${issue.maximum}`
+          : issue.code === "too_small"
+            ? `is less than ${issue.minimum}`
+            : "isn't something a plan can hold";
+  return `${what} ${why}. Change it, or undo, and the plan saves again.`;
+}

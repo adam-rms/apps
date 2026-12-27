@@ -61,7 +61,7 @@ import { copyItems, moveItems, pasteClip, rotateItems } from "./edit";
 import { cellsOf, numberCells, withCell } from "./cells";
 import { FIELD_NAMES, PLACES, placeLabel, placeOf, type Place } from "./labels";
 import { formatLength, parseLength, type Units } from "./units";
-import { renumberUnits } from "../paperwork/edits";
+import { renumberUnits, TEXT_FIELDS } from "../paperwork/edits";
 import { FIXTURE_FIELDS } from "../model";
 import { BUTTON_TIPS, Tip } from "../help";
 import { fixturePlace, positionsById, sheet, type Layout } from "./layout";
@@ -76,12 +76,15 @@ function TextField({
   onCommit,
   multiline,
   disabled,
+  maxLength,
 }: {
   label: string;
   value: string;
   onCommit: (value: string) => void;
   multiline?: boolean;
   disabled?: boolean;
+  /** The most characters the plan document holds for this. */
+  maxLength: number;
 }) {
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
@@ -90,6 +93,7 @@ function TextField({
     size: "xs" as const,
     value: draft,
     disabled,
+    maxLength,
     onBlur: () => draft !== value && onCommit(draft),
   };
   return multiline ? (
@@ -355,6 +359,7 @@ function Layers({
           <TextField
             label=""
             value={layer.name}
+            maxLength={100}
             disabled={readOnly}
             onCommit={(name) => name.trim() && set(layer.id, { name })}
           />
@@ -819,6 +824,7 @@ function FixtureFields({
       key={field}
       label={FIELD_NAMES[field]}
       value={shared(fixtures, field, "")}
+      maxLength={TEXT_FIELDS[field]}
       disabled={readOnly}
       multiline={field === "notes"}
       onCommit={(value) => set({ [field]: value }, `Set ${field}`)}
@@ -1005,6 +1011,7 @@ function FixtureFields({
                     <TextField
                       label={`Channel ${n}`}
                       value={cell.channel}
+                      maxLength={TEXT_FIELDS.channel}
                       disabled={readOnly}
                       onCommit={(channel) => setCell({ channel })}
                     />
@@ -1024,6 +1031,7 @@ function FixtureFields({
                     <TextField
                       label={`Colour ${n}`}
                       value={cell.colour}
+                      maxLength={TEXT_FIELDS.colour}
                       disabled={readOnly}
                       onCommit={(colour) => setCell({ colour })}
                     />
@@ -1242,6 +1250,7 @@ function PositionFields({
       <TextField
         label="Name"
         value={position.name}
+        maxLength={100}
         disabled={readOnly}
         onCommit={(name) => set({ name }, "Rename position")}
       />
@@ -1646,6 +1655,7 @@ function NoteFields({
           label="Text"
           multiline
           value={first.text}
+          maxLength={2000}
           disabled={readOnly}
           onCommit={(text) => text.trim() && set({ text }, "Edit note")}
         />

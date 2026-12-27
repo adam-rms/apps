@@ -41,7 +41,9 @@ const dataAddress = (blob: Blob) =>
 async function issue(plan: PlanDocument, options: IssueOptions) {
   const names = new Map<string, string>();
   const pictures: Record<string, string> = {};
-  for (const [index, file] of planPictures(plan).entries()) {
+  // Only the pictures the copy draws: none from a layer that isn't shared.
+  const drawn = planPictures(issuedCopy(plan, options));
+  for (const [index, file] of drawn.entries()) {
     try {
       const { file: meta, data } = await adamrms().files.get(
         file.fileUuid,

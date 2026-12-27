@@ -53,6 +53,7 @@ import {
   shownIn,
   type Layout,
 } from "./layout";
+import { flushSync } from "react-dom";
 import { checkSpacing } from "../paperwork/spacing";
 import { FONT, PlanDrawing, SELECTED, labelText } from "./PlanDrawing";
 import { anchorNear, dimensionEnds, itemPoints } from "./arrange";
@@ -310,6 +311,22 @@ export function Canvas({
     element.addEventListener("wheel", onWheel, { passive: false });
     return () => element.removeEventListener("wheel", onWheel);
   });
+
+  // A field being typed in is finished before the plan hears about a press on it. Otherwise the
+  // press would change what's selected first, and the text would go to the newly selected thing.
+  useEffect(() => {
+    const element = holder.current!;
+    const finishTyping = () => {
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && active !== document.body)
+        flushSync(() => active.blur());
+    };
+    element.addEventListener("pointerdown", finishTyping, { capture: true });
+    return () =>
+      element.removeEventListener("pointerdown", finishTyping, {
+        capture: true,
+      });
+  }, []);
 
   // --- Editing ---
 
