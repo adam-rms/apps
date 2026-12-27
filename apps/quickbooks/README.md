@@ -6,4 +6,6 @@ A credit note waits until its invoice is in QuickBooks: if the invoice never arr
 
 It's built the same way as the [Xero App](../xero): an after hook, a connection, settings, a panel with a button, and `ctx.storage`. What differs is QuickBooks's API: credit notes go as credit memos to the connected company. Its setting is the QuickBooks product or service to book invoices to.
 
+Its logo is `logo.png`, named as `logo` in `app.json`. Publishing sends it as the manifest's `logo`, a `data:` URL. It's the symbol from Intuit's QuickBooks logo, cut from the full logo and centred at 64 pixels high, with the clear space Intuit asks for.
+
 Its tests are in `test/quickbooks.test.ts`.

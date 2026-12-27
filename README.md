@@ -52,4 +52,4 @@ This repository doesn't take issues or pull requests. To report a problem with o
 
 [MIT](LICENSE). The licence covers the code, not the name: AdamRMS is a product of Bithell Studios Ltd, so a copy of these Apps shouldn't use the AdamRMS name or present itself as published by AdamRMS.
 
-It doesn't cover other services' logos either, such as `apps/freeagent/logo.png`. Each belongs to its owner and is used here only to show which service an App connects to. AdamRMS isn't endorsed by or affiliated with those services.
+It doesn't cover other services' logos either, such as `apps/freeagent/logo.png` and `apps/quickbooks/logo.png`. Each belongs to its owner and is used here only to show which service an App connects to. AdamRMS isn't endorsed by or affiliated with those services.
