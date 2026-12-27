@@ -1,6 +1,7 @@
 // Every piece of text on the plan as it's drawn in a layout: where, how big and at what angle.
 // It's worked out here, away from the drawing itself, so that checks on the printed sheet read
 // the same places the drawing uses.
+import { labelText } from "./cells";
 import type { LabelSlot, PlanDocument, Point } from "../model";
 import { add, angleOf, rotate } from "./geometry";
 import {
@@ -35,20 +36,6 @@ export interface PlanTextItem {
   anchor: "start" | "middle" | "end";
   bold: boolean;
   italic: boolean;
-}
-
-/** What a label shows for a fixture, as the drawing writes it. */
-function labelText(
-  fixture: PlanDocument["fixtures"][number],
-  field: LabelSlot["field"],
-): string {
-  if (field === "address") {
-    if (fixture.address === null) return "";
-    return fixture.universe === null
-      ? String(fixture.address)
-      : `${fixture.universe}/${fixture.address}`;
-  }
-  return fixture[field];
 }
 
 /**

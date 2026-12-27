@@ -65,5 +65,25 @@ export function readPlan(raw: unknown): ReadPlanResult {
     if (fixture.positionId && !positions.has(fixture.positionId))
       fixture.positionId = null;
 
+  // A dimension's end lets go of a thing that's gone, and stays where it last was.
+  const things = new Set([
+    ...positions,
+    ...plan.fixtures.map((fixture) => fixture.id),
+    ...plan.shapes.map((shape) => shape.id),
+  ]);
+  for (const shape of plan.shapes)
+    if (shape.kind === "dimension") {
+      if (shape.fromRef && !things.has(shape.fromRef.id)) shape.fromRef = null;
+      if (shape.toRef && !things.has(shape.toRef.id)) shape.toRef = null;
+    }
+
+  // A fixture has no more cells than its type.
+  const cells = new Map(plan.fixtureTypes.map((type) => [type.id, type.cells]));
+  for (const fixture of plan.fixtures) {
+    const others = (cells.get(fixture.typeId) ?? 1) - 1;
+    if (fixture.otherCells.length > others)
+      fixture.otherCells = fixture.otherCells.slice(0, others);
+  }
+
   return { ok: true, plan };
 }

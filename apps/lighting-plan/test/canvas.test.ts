@@ -1,3 +1,10 @@
+import {
+  cellsOf,
+  joined,
+  labelText as cellLabelText,
+  numberCells,
+  withCell,
+} from "../src/canvas/cells";
 import { describe, expect, it } from "vitest";
 import { newPlan, planDocumentSchema, type PlanDocument } from "../src/model";
 import {
@@ -12,6 +19,8 @@ import {
 } from "../src/canvas/edit";
 import {
   alignItems,
+  anchorNear,
+  dimensionEnds,
   distributeItems,
   groupItems,
   mirrorItems,
@@ -68,7 +77,7 @@ import { gelColour, isDark } from "../src/canvas/gels";
 import { pathBounds } from "../src/canvas/geometry";
 import { placeLabel, placeOf, symbolReach } from "../src/canvas/labels";
 import { formatHeight, formatLength, parseLength } from "../src/canvas/units";
-import { fixtureTypeSchema } from "../src/model";
+import { fixtureTypeSchema, shapeSchema } from "../src/model";
 
 describe("geometry", () => {
   const bent = [
@@ -468,5 +477,115 @@ describe("gel colours", () => {
     expect(isDark(gelColour("L181")!)).toBe(true);
     expect(isDark(gelColour("L201")!)).toBe(false);
     expect(isDark("#ffffff")).toBe(false);
+  });
+});
+
+describe("dimensions", () => {
+  it("fixes an end to the nearest point of a thing, and follows it", () => {
+    const plan = rig();
+    const [a, b] = plan.fixtures;
+    const near = anchorNear(
+      plan,
+      { x: a.at.x + 30, y: a.at.y - 20 },
+      "scaled",
+      100,
+    );
+    expect(near).toEqual({ ref: { id: a.id, point: 0 }, at: a.at });
+    expect(
+      anchorNear(plan, { x: a.at.x + 300, y: a.at.y }, "scaled", 100)?.ref.id,
+    ).not.toBe(a.id);
+
+    const dimension = shapeSchema.parse({
+      id: "d",
+      layerId: plan.layers[0].id,
+      kind: "dimension",
+      from: a.at,
+      to: { x: 9, y: 9 },
+      fromRef: near!.ref,
+      toRef: { id: b.id, point: 0 },
+    });
+    if (dimension.kind !== "dimension") throw new Error("not a dimension");
+    const moved = moveItems(
+      { ...plan, shapes: [dimension] },
+      [b.id],
+      { x: 500, y: 0 },
+      "scaled",
+      60,
+    );
+    const ends = dimensionEnds(moved, dimension, "scaled");
+    expect(ends.from).toEqual(a.at);
+    expect(ends.to.x).toBeCloseTo(b.at.x + 500);
+    // Moving the dimension itself leaves fixed ends where they are.
+    const dragged = moveItems(moved, ["d"], { x: 100, y: 100 }, "scaled", 60);
+    expect(dragged.shapes[0]).toMatchObject({ from: a.at, to: { x: 9, y: 9 } });
+  });
+
+  it("falls back to where an end was when its thing has gone", () => {
+    const plan = rig();
+    const dimension = shapeSchema.parse({
+      id: "d",
+      layerId: plan.layers[0].id,
+      kind: "dimension",
+      from: { x: 1, y: 2 },
+      to: { x: 3, y: 4 },
+      fromRef: { id: "gone", point: 0 },
+    });
+    if (dimension.kind !== "dimension") throw new Error("not a dimension");
+    expect(dimensionEnds(plan, dimension, "scaled")).toEqual({
+      from: { x: 1, y: 2 },
+      to: { x: 3, y: 4 },
+    });
+  });
+});
+
+describe("cells of a fixture", () => {
+  const batten = (over: Record<string, unknown> = {}) =>
+    ({
+      channel: "11",
+      dimmer: "",
+      circuit: "",
+      universe: 2,
+      address: 101,
+      colour: "L201",
+      otherCells: [],
+      ...over,
+    }) as unknown as Parameters<typeof cellsOf>[0];
+
+  it("gives a fixture its type's cells, the first from its own fields", () => {
+    const cells = cellsOf(batten(), 3);
+    expect(cells).toHaveLength(3);
+    expect(cells[0]).toMatchObject({ channel: "11", address: 101 });
+    expect(cells[2]).toMatchObject({ channel: "", address: null });
+  });
+
+  it("numbers later cells on from the first", () => {
+    const numbered = numberCells(batten(), 4);
+    expect(numbered.otherCells.map((cell) => cell.channel)).toEqual([
+      "12",
+      "13",
+      "14",
+    ]);
+    expect(numbered.otherCells[2]).toMatchObject({ universe: 2, address: 104 });
+    expect(cellLabelText(numbered, "channel")).toBe("11-14");
+    expect(cellLabelText(numbered, "address")).toBe("2/101-104");
+  });
+
+  it("stops numbering addresses at the end of the universe", () => {
+    const numbered = numberCells(batten({ address: 511 }), 3);
+    expect(numbered.otherCells.map((cell) => cell.address)).toEqual([
+      512,
+      null,
+    ]);
+  });
+
+  it("lists what isn't a run once each", () => {
+    const changed = withCell(
+      withCell(batten(), 1, { colour: "L201", channel: "20" }),
+      2,
+      { colour: "L106" },
+    );
+    expect(cellLabelText(changed, "colour")).toBe("L201, L106");
+    expect(cellLabelText(changed, "channel")).toBe("11, 20");
+    expect(joined(["", "5", ""])).toBe("5");
   });
 });

@@ -38,6 +38,8 @@ export const TOOL_HINTS: Record<string, string> = {
   ellipse:
     "Drag from one corner of the space it fills to the opposite one. Hold `Alt` to ignore the grid.",
   note: "Click where the note goes. To change a note later, double-click it.",
+  dimension:
+    "Drag between two points to show the distance between them. An end dropped on a fixture, the end of a position or the corner of a shape stays fixed to it.",
   measure:
     "Drag between two points on the picture that you know the distance between, such as the two sides of the proscenium.",
 };

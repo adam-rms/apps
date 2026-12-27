@@ -4,6 +4,7 @@ import {
   PLAN_VERSION,
   newPlan,
   readPlan,
+  shapeSchema,
   writePlan,
   type PlanDocument,
 } from "../src/model";
@@ -32,6 +33,7 @@ function rigged(): PlanDocument {
     stroke: { colour: "#000000", widthPaperMm: 0.25, dashPaperMm: [] },
     nameShown: "start",
     numberedFrom: "start",
+    rulerEveryMm: 500,
     safeWorkingLoadKg: 250,
     groupId: null,
     notes: "",
@@ -62,6 +64,7 @@ function rigged(): PlanDocument {
         bold: false,
       },
     ],
+    cells: 2,
     assetTypeUuid: "asset-type-1",
   });
   plan.fixtures.push({
@@ -91,6 +94,16 @@ function rigged(): PlanDocument {
     hiddenLabels: ["purpose"],
     venueOwned: false,
     labelOffsets: { channel: { x: 200, y: 900 } },
+    otherCells: [
+      {
+        channel: "12",
+        dimmer: "",
+        circuit: "B",
+        universe: 1,
+        address: 12,
+        colour: "L202",
+      },
+    ],
     groupId: null,
     accessories: ["Iris"],
     notes: "",
@@ -201,6 +214,56 @@ describe("the plan document", () => {
     if (!result.ok) throw new Error(result.reason);
     expect(result.plan.fixtures[0].layerId).toBe(plan.layers[0].id);
     expect(result.plan.fixtures[0].positionId).toBeNull();
+  });
+
+  it("keeps a dimension, a ruler, further sheets and a fixture's other cells", () => {
+    const plan = rigged();
+    const layerId = plan.layers[0].id;
+    plan.shapes.push(
+      shapeSchema.parse({
+        id: "d1",
+        layerId,
+        kind: "dimension",
+        from: { x: 0, y: 0 },
+        to: { x: 3000, y: 2000 },
+        toRef: { id: plan.fixtures[0].id, point: 0 },
+        offsetMm: 500,
+      }),
+    );
+    plan.sheets.push({
+      id: "s2",
+      name: "Front of house",
+      page: { ...plan.page, scale: 25, centre: { x: 0, y: -6000 } },
+    });
+    const result = readPlan(saved(plan));
+    if (!result.ok) throw new Error(result.reason);
+    expect(result.plan).toEqual(plan);
+    expect(result.plan.positions[0].rulerEveryMm).toBe(500);
+    expect(result.plan.fixtures[0].otherCells).toHaveLength(1);
+  });
+
+  it("frees a dimension from a thing that's gone, and trims cells a type doesn't have", () => {
+    const plan = rigged();
+    plan.shapes.push(
+      shapeSchema.parse({
+        id: "d1",
+        layerId: plan.layers[0].id,
+        kind: "dimension",
+        from: { x: 0, y: 0 },
+        to: { x: 3000, y: 2000 },
+        fromRef: { id: "gone", point: 0 },
+        toRef: { id: plan.fixtures[0].id, point: 0 },
+      }),
+    );
+    plan.fixtureTypes[0].cells = 1;
+    const result = readPlan(saved(plan));
+    if (!result.ok) throw new Error(result.reason);
+    const dimension = result.plan.shapes.find((shape) => shape.id === "d1");
+    expect(dimension).toMatchObject({
+      fromRef: null,
+      toRef: { id: plan.fixtures[0].id, point: 0 },
+    });
+    expect(result.plan.fixtures[0].otherCells).toEqual([]);
   });
 
   it("refuses other files, damaged plans and plans from a later version", () => {

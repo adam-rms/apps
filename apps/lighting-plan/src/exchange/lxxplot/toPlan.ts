@@ -244,6 +244,7 @@ export function toPlan(
         detailPath: symbol.detailPath ?? "",
       },
       labels: [],
+      cells: 1,
       assetTypeUuid: null,
     };
   });
@@ -306,6 +307,7 @@ export function toPlan(
           detailPath: PLAIN_SYMBOL.detailPath ?? "",
         },
         labels: [],
+        cells: 1,
         assetTypeUuid: null,
       };
       fixtureTypes.push(type);
@@ -340,6 +342,7 @@ export function toPlan(
           : null,
       hiddenLabels: [],
       labelOffsets: {},
+      otherCells: [],
       unit: "",
       channel: "",
       dimmer: "",
@@ -603,6 +606,7 @@ export function toPlan(
           stroke: stroke(item.style),
           nameShown,
           numberedFrom: "start",
+          rulerEveryMm: null,
           safeWorkingLoadKg: null,
           notes: "",
         });
