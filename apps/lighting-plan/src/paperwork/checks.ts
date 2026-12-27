@@ -14,12 +14,17 @@ export interface Issue {
     | "DUPLICATE_UNIT"
     | "NO_POSITION"
     | "NO_TYPE"
-    | "OVER_LOAD";
+    | "OVER_LOAD"
+    | "TEXT_TOO_SMALL"
+    | "TEXT_OVERLAP"
+    | "TEXT_OFF_SHEET";
   /** A problem stops the rig working as drawn. A warning is worth a look, and may be meant. */
   level: "problem" | "warning";
   message: string;
-  /** The fixtures to look at. */
+  /** What to look at: fixtures, and for a check on the drawing also positions and notes. */
   fixtureIds: string[];
+  /** True for a check on how the drawing reads, which is looked at on the plan, not in the table. */
+  onPlan?: boolean;
 }
 
 const where = ({ fixture, position, type }: Row) =>

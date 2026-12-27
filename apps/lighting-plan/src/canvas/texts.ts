@@ -1,0 +1,185 @@
+// Every piece of text on the plan as it's drawn in a layout: where, how big and at what angle.
+// It's worked out here, away from the drawing itself, so that checks on the printed sheet read
+// the same places the drawing uses.
+import type { LabelSlot, PlanDocument, Point } from "../model";
+import { add, angleOf, rotate } from "./geometry";
+import {
+  fixturePlace,
+  positionPath,
+  positionsById,
+  sheet,
+  shownIn,
+  type Layout,
+} from "./layout";
+
+/** The size a position's name is written at, on paper. */
+export const POSITION_NAME_PAPER_MM = 3;
+
+export interface PlanTextItem {
+  /** The fixture, position or note it belongs to. */
+  ownerId: string;
+  kind: "label" | "position-name" | "note";
+  /** For a label, the field it shows. */
+  field?: LabelSlot["field"];
+  /** What's written. A note can have several lines. */
+  text: string;
+  /** The point it's written at, in the plan's millimetres. */
+  at: Point;
+  /** Degrees anticlockwise. Labels and position names read upright, so theirs is 0. */
+  rotation: number;
+  /** Its height in the plan's millimetres: its size on paper times the sheet's scale. */
+  size: number;
+  sizePaperMm: number;
+  /** Which part of each line sits on `at`. */
+  anchor: "start" | "middle" | "end";
+  bold: boolean;
+  italic: boolean;
+}
+
+/** What a label shows for a fixture, as the drawing writes it. */
+function labelText(
+  fixture: PlanDocument["fixtures"][number],
+  field: LabelSlot["field"],
+): string {
+  if (field === "address") {
+    if (fixture.address === null) return "";
+    return fixture.universe === null
+      ? String(fixture.address)
+      : `${fixture.universe}/${fixture.address}`;
+  }
+  return fixture[field];
+}
+
+/**
+ * The text drawn in a layout, in drawing order. With `print`, layers that aren't printed are
+ * left out, as they are from the printed sheet.
+ */
+export function planTexts(
+  plan: PlanDocument,
+  layout: Layout,
+  { print = false }: { print?: boolean } = {},
+): PlanTextItem[] {
+  const { scale } = sheet(plan, layout);
+  const positions = positionsById(plan);
+  const types = new Map(plan.fixtureTypes.map((type) => [type.id, type]));
+  const texts: PlanTextItem[] = [];
+
+  for (const layer of plan.layers) {
+    if (!layer.visible || (print && !layer.printed)) continue;
+    const on = <T extends { layerId: string }>(list: T[]) =>
+      list.filter((item) => item.layerId === layer.id);
+
+    for (const position of on(plan.positions)) {
+      const path = positionPath(position, layout);
+      const size = POSITION_NAME_PAPER_MM * scale;
+      const nameAt = (end: "start" | "end") => {
+        const first = end === "start";
+        const tip = first ? path[0] : path[path.length - 1];
+        const inner = first ? path[1] : path[path.length - 2];
+        // Written just beyond the end, away from the bar.
+        const out = inner ? angleOf(inner, tip) : first ? 180 : 0;
+        const direction = rotate({ x: 1, y: 0 }, out);
+        const sideways = Math.abs(direction.x) < 0.3;
+        texts.push({
+          ownerId: position.id,
+          kind: "position-name",
+          text: position.name,
+          at: add(tip, {
+            x: direction.x * size,
+            y: direction.y * size * (sideways ? 1.2 : 1),
+          }),
+          rotation: 0,
+          size,
+          sizePaperMm: POSITION_NAME_PAPER_MM,
+          anchor: sideways ? "middle" : direction.x > 0 ? "start" : "end",
+          bold: true,
+          italic: false,
+        });
+      };
+      if (position.nameShown === "start" || position.nameShown === "both")
+        nameAt("start");
+      if (
+        path.length > 1 &&
+        (position.nameShown === "end" || position.nameShown === "both")
+      )
+        nameAt("end");
+    }
+
+    for (const fixture of on(plan.fixtures)) {
+      const drawn = fixturePlace(fixture, layout, positions);
+      for (const slot of types.get(fixture.typeId)?.labels ?? []) {
+        const text = labelText(fixture, slot.field);
+        if (!text || fixture.hiddenLabels.includes(slot.field)) continue;
+        const offset = fixture.labelOffsets[slot.field] ?? slot.offset;
+        texts.push({
+          ownerId: fixture.id,
+          kind: "label",
+          field: slot.field,
+          text,
+          at: add(drawn.at, rotate(offset, drawn.rotation)),
+          rotation: 0,
+          size: slot.sizePaperMm * scale,
+          sizePaperMm: slot.sizePaperMm,
+          anchor: "middle",
+          bold: slot.bold,
+          italic: false,
+        });
+      }
+    }
+
+    for (const note of on(plan.notes)) {
+      if (!shownIn(note, layout) || !note.text.trim()) continue;
+      texts.push({
+        ownerId: note.id,
+        kind: "note",
+        text: note.text,
+        at: note.at,
+        rotation: note.rotation,
+        size: note.sizePaperMm * scale,
+        sizePaperMm: note.sizePaperMm,
+        anchor:
+          note.align === "left"
+            ? "start"
+            : note.align === "right"
+              ? "end"
+              : "middle",
+        bold: note.bold,
+        italic: note.italic,
+      });
+    }
+  }
+  return texts;
+}
+
+/** Roughly how wide a line of Helvetica is, as a share of its size. Bold runs a little wider. */
+export function textWidth(line: string, size: number, bold = false): number {
+  let width = 0;
+  for (const character of line)
+    width += /[ .,:;'|!ilIjt()[\]/-]/.test(character)
+      ? 0.3
+      : /[A-Z@%&mwMW]/.test(character)
+        ? 0.7
+        : 0.56;
+  return width * size * (bold ? 1.06 : 1);
+}
+
+/**
+ * The four corners of the box a text fills, in the plan's millimetres. Lines are 1.2 of the size
+ * apart and spread evenly about `at`, as they're drawn.
+ */
+export function textCorners(item: PlanTextItem): Point[] {
+  const lines = item.text.split("\n");
+  const width = Math.max(
+    ...lines.map((line) => textWidth(line, item.size, item.bold)),
+  );
+  // Capitals and digits stand about 0.72 of the size tall, centred on each line's point.
+  const half = (item.size * (0.72 + (lines.length - 1) * 1.2)) / 2;
+  const left =
+    item.anchor === "start" ? 0 : item.anchor === "end" ? -width : -width / 2;
+  return [
+    { x: left, y: -half },
+    { x: left + width, y: -half },
+    { x: left + width, y: half },
+    { x: left, y: half },
+  ].map((corner) => add(item.at, rotate(corner, item.rotation)));
+}

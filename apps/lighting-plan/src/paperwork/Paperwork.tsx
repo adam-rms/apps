@@ -4,6 +4,7 @@ import type { PlanDocument } from "../model";
 import { checkPlan } from "./checks";
 import { Checks } from "./Checks";
 import { FixtureTable } from "./FixtureTable";
+import { checkReadability } from "./readability";
 import { Reports } from "./Reports";
 import type { ReportLayout } from "./reports";
 
@@ -16,7 +17,11 @@ export interface PaperworkProps {
   onChange: (plan: PlanDocument, label: string) => void;
   /** The ids of the fixtures selected, shared with the drawing. */
   selectedIds: string[];
-  onSelect: (fixtureIds: string[]) => void;
+  /**
+   * Called with fixture ids from the table. A check on the drawing, such as overlapping text,
+   * can also pass the ids of positions and notes, for the drawing to show.
+   */
+  onSelect: (ids: string[]) => void;
   /** Shows the table and reports without letting anything be changed. */
   readOnly?: boolean;
   /** The organisation's saved custom report layouts. */
@@ -41,7 +46,10 @@ export function Paperwork({
 }: PaperworkProps) {
   const [tab, setTab] = useState<string | null>("fixtures");
   const [selectedOnly, setSelectedOnly] = useState(false);
-  const issues = useMemo(() => checkPlan(plan), [plan]);
+  const issues = useMemo(
+    () => [...checkPlan(plan), ...checkReadability(plan)],
+    [plan],
+  );
   const problems = issues.filter((issue) => issue.level === "problem").length;
 
   return (
@@ -86,11 +94,22 @@ export function Paperwork({
         <Tabs.Panel value="checks">
           <Checks
             issues={issues}
-            onShow={(fixtureIds) => {
-              onSelect(fixtureIds);
+            onShow={(issue) => {
+              onSelect(issue.fixtureIds);
+              if (issue.onPlan) return;
               setSelectedOnly(true);
               setTab("fixtures");
             }}
+            minTextPaperMm={plan.page.minTextPaperMm}
+            onMinTextPaperMm={
+              readOnly
+                ? undefined
+                : (minTextPaperMm) =>
+                    onChange(
+                      { ...plan, page: { ...plan.page, minTextPaperMm } },
+                      "Set smallest text",
+                    )
+            }
           />
         </Tabs.Panel>
       </Stack>

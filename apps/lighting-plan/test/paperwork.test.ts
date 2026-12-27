@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { planTexts, textCorners } from "../src/canvas/texts";
 import {
   newPlan,
+  noteSchema,
   planDocumentSchema,
   type Fixture,
   type PlanDocument,
@@ -14,6 +16,7 @@ import {
   renumberUnits,
   setFixtureField,
 } from "../src/paperwork/edits";
+import { checkReadability } from "../src/paperwork/readability";
 import { reportToPdf } from "../src/paperwork/pdf";
 import {
   buildCustomReport,
@@ -574,5 +577,143 @@ describe("checks", () => {
       ]),
     );
     expect(planRows(plan)[7].type).toBeUndefined();
+  });
+});
+
+describe("readability", () => {
+  /** The rig with a channel label on each profile, 900 mm in front of it. */
+  function labelled(sizePaperMm = 2.5): PlanDocument {
+    const plan = rig();
+    plan.fixtureTypes[0].labels = [
+      {
+        field: "channel",
+        offset: { x: 0, y: 900 },
+        frame: "none",
+        sizePaperMm,
+        bold: false,
+      },
+    ];
+    for (const position of plan.positions) position.nameShown = "none";
+    return plan;
+  }
+  const kinds = (plan: PlanDocument) =>
+    checkReadability(plan).map((issue) => issue.kind);
+
+  it("lists each text where the drawing puts it", () => {
+    const plan = labelled();
+    plan.positions[0].nameShown = "start";
+    const texts = planTexts(plan, "scaled");
+    expect(texts.map((text) => text.text)).toEqual(["LX 1", "10", "2", "(45)"]);
+    // Fixture a is at x 3000 on LX 1, at 1:50.
+    expect(texts[1]).toMatchObject({
+      ownerId: "a",
+      kind: "label",
+      field: "channel",
+      at: { x: 3000, y: 900 },
+      size: 125,
+      sizePaperMm: 2.5,
+    });
+    // The bar's name is written beyond its start, towards stage right.
+    expect(texts[0].at.x).toBeCloseTo(-4150);
+    expect(texts[0].anchor).toBe("end");
+    const [corner] = textCorners(texts[1]);
+    expect(corner.x).toBeCloseTo(3000 - 0.56 * 125);
+    expect(corner.y).toBeCloseTo(900 - 45);
+  });
+
+  it("finds nothing wrong when labels are apart and big enough", () => {
+    expect(kinds(labelled())).toEqual([]);
+  });
+
+  it("flags text under the smallest size, once for a fixture type's labels", () => {
+    const plan = labelled(1.2);
+    const [issue, ...rest] = checkReadability(plan);
+    expect(rest).toEqual([]);
+    expect(issue).toMatchObject({
+      kind: "TEXT_TOO_SMALL",
+      onPlan: true,
+      fixtureIds: ["a", "b", "c"],
+    });
+    expect(issue.message).toBe(
+      "Channel labels on Profile 26° are 1.2 mm high on paper. The smallest that reads is set to 1.8 mm.",
+    );
+    plan.page.minTextPaperMm = 1;
+    expect(kinds(plan)).toEqual([]);
+  });
+
+  it("flags text written over other text, and not text that's only close", () => {
+    const plan = labelled();
+    const [a, , c] = plan.fixtures;
+    // 2.5 mm text at 1:50 is 125 mm high and "10" about 140 mm wide.
+    c.at = { x: a.at.x + 200, y: 0 };
+    expect(kinds(plan)).toEqual([]);
+    c.at = { x: a.at.x + 60, y: 0 };
+    const [issue] = checkReadability(plan);
+    expect(issue).toMatchObject({
+      kind: "TEXT_OVERLAP",
+      fixtureIds: ["a", "c"],
+    });
+    expect(issue.message).toBe(
+      'The channel "10" on LX 1 unit 3 is written over the channel "(45)" on LX 1 unit 2.',
+    );
+    // A label hidden on one fixture no longer overlaps.
+    c.hiddenLabels = ["channel"];
+    expect(kinds(plan)).toEqual([]);
+  });
+
+  it("checks notes at their own angle", () => {
+    const plan = labelled();
+    const note = (id: string, at: { x: number; y: number }, rotation: number) =>
+      noteSchema.parse({
+        id,
+        layerId: plan.layers[0].id,
+        at,
+        text: "Spare circuits",
+        rotation,
+      });
+    // Side by side they'd overlap. One turned on end clears the other.
+    plan.notes = [
+      note("n1", { x: 0, y: 5000 }, 0),
+      note("n2", { x: 700, y: 5000 }, 0),
+    ];
+    expect(kinds(plan)).toEqual(["TEXT_OVERLAP"]);
+    plan.notes = [
+      note("n1", { x: 0, y: 5000 }, 0),
+      note("n2", { x: 1300, y: 5600 }, 90),
+    ];
+    expect(kinds(plan)).toEqual([]);
+  });
+
+  it("checks the layout that prints, and only printed layers", () => {
+    const plan = labelled();
+    const [a, , c] = plan.fixtures;
+    c.at = { x: a.at.x + 60, y: 0 };
+    // In the schematic layout fixture c has a place of its own, clear of a.
+    c.schematic = { at: { x: 0, y: 0 }, rotation: 0 };
+    plan.page.layout = "schematic";
+    expect(kinds(plan)).toEqual([]);
+    plan.page.layout = "scaled";
+    expect(kinds(plan)).toEqual(["TEXT_OVERLAP"]);
+    plan.layers[2].printed = false;
+    expect(kinds(plan)).toEqual([]);
+  });
+
+  it("flags text that runs off the sheet", () => {
+    const plan = labelled();
+    // An A4 sheet at 1:50 shows 14.85 m by 10.5 m, so a note 8 m stage left is off it.
+    plan.page = { ...plan.page, widthPaperMm: 297, heightPaperMm: 210 };
+    plan.notes = [
+      noteSchema.parse({
+        id: "n1",
+        layerId: plan.layers[0].id,
+        at: { x: 8000, y: 0 },
+        text: "Dimmer room",
+      }),
+    ];
+    const [issue] = checkReadability(plan);
+    expect(issue).toMatchObject({ kind: "TEXT_OFF_SHEET", fixtureIds: ["n1"] });
+    expect(issue.message).toBe(
+      'The note "Dimmer room" runs off the printed sheet.',
+    );
   });
 });
