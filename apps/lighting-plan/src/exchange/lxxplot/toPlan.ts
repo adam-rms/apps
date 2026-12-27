@@ -518,6 +518,7 @@ export function toPlan(
             Math.min(50, round(label.font.size * MM_PER_POINT, 2)),
           ),
           bold: /bold/i.test(label.font.name),
+          italic: /italic|oblique/i.test(label.font.name),
         };
         if (type.labels.length < 20) type.labels.push(added);
       } else if (

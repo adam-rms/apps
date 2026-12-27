@@ -1,7 +1,7 @@
 // Where a fixture type's labels sit round its symbol. A type stores each label's offset, so the
 // choices here ("in front", "behind") are worked out from the symbol's size and read back from
 // the offsets.
-import type { FixtureType, LabelSlot } from "../model";
+import type { FixtureType, LabelSlot, Point } from "../model";
 import { pathBounds } from "./geometry";
 
 /** What each label is called, in the details panel and on the printed key. */
@@ -75,6 +75,7 @@ export function placeLabel(
         frame: field === "channel" ? "circle" : "none",
         sizePaperMm: 2.5,
         bold: false,
+        italic: false,
       },
     });
   }
@@ -104,4 +105,33 @@ export function placeLabel(
               : { x: 0, y: ((inside - 1) / 2 - n) * line };
     return { ...slot, offset };
   });
+}
+
+/**
+ * Where a label is drawn, from its symbol's hanging point. A plain label set inside a symbol
+ * too small to hold it is written just behind the symbol, so the symbol can still be seen.
+ * One the member has moved on a fixture (`moved`) stays where they put it.
+ */
+export function drawnOffset(
+  type: FixtureType,
+  slot: LabelSlot,
+  moved: Point | undefined,
+  textWidthMm: number,
+  sizeMm: number,
+): Point {
+  if (moved) return moved;
+  if (slot.frame !== "none" || placeOf(type, slot) !== "inside")
+    return slot.offset;
+  const { front, back, side } = symbolReach(type);
+  const fits = textWidthMm <= side * 2 * 0.8 && sizeMm <= (front + back) * 0.6;
+  if (fits) return slot.offset;
+  // Behind it, or in front or to the right if another of the type's labels is already there.
+  const taken = new Set(
+    type.labels
+      .filter((other) => other !== slot)
+      .map((other) => placeOf(type, other)),
+  );
+  if (!taken.has("behind")) return { x: 0, y: -(back + sizeMm * 0.8) };
+  if (!taken.has("front")) return { x: 0, y: front + sizeMm * 0.8 };
+  return { x: side + textWidthMm / 2 + sizeMm * 0.4, y: 0 };
 }

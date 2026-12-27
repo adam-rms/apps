@@ -2,6 +2,7 @@
 // It's worked out here, away from the drawing itself, so that checks on the printed sheet read
 // the same places the drawing uses.
 import { labelText } from "./cells";
+import { drawnOffset } from "./labels";
 import type { LabelSlot, PlanDocument, Point, Position } from "../model";
 import { add, angleOf, rotate } from "./geometry";
 import {
@@ -117,7 +118,14 @@ export function planTexts(
       for (const slot of types.get(fixture.typeId)?.labels ?? []) {
         const text = labelText(fixture, slot.field);
         if (!text || fixture.hiddenLabels.includes(slot.field)) continue;
-        const offset = fixture.labelOffsets[slot.field] ?? slot.offset;
+        const size = slot.sizePaperMm * scale;
+        const offset = drawnOffset(
+          types.get(fixture.typeId)!,
+          slot,
+          fixture.labelOffsets[slot.field],
+          textWidth(text, size, slot.bold),
+          size,
+        );
         texts.push({
           ownerId: fixture.id,
           kind: "label",
@@ -125,11 +133,11 @@ export function planTexts(
           text,
           at: add(drawn.at, rotate(offset, drawn.rotation)),
           rotation: 0,
-          size: slot.sizePaperMm * scale,
+          size,
           sizePaperMm: slot.sizePaperMm,
           anchor: "middle",
           bold: slot.bold,
-          italic: false,
+          italic: slot.italic,
         });
       }
     }

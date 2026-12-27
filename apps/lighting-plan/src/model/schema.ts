@@ -143,6 +143,7 @@ export const labelSlotSchema = z.object({
   frame: z.enum(["none", "circle", "hexagon", "box"]).default("none"),
   sizePaperMm: z.number().min(0.5).max(50).default(2.5),
   bold: z.boolean().default(false),
+  italic: z.boolean().default(false),
 });
 
 /**

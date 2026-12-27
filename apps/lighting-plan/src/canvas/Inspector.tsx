@@ -24,6 +24,7 @@ import {
 import {
   IconCopy,
   IconCopyPlus,
+  IconItalic,
   IconListNumbers,
   IconSelectAll,
   IconEye,
@@ -1125,6 +1126,25 @@ function FixtureFields({
                     )
                   }
                 />
+                {slot && (
+                  <ActionIcon
+                    variant={slot.italic ? "light" : "default"}
+                    size="md"
+                    aria-label={`Write ${FIELD_NAMES[field].toLowerCase()} in italics`}
+                    aria-pressed={slot.italic}
+                    disabled={readOnly}
+                    style={{ flexGrow: 0 }}
+                    onClick={() =>
+                      setLabels(
+                        type.labels.map((l) =>
+                          l === slot ? { ...l, italic: !l.italic } : l,
+                        ),
+                      )
+                    }
+                  >
+                    <IconItalic size={14} />
+                  </ActionIcon>
+                )}
                 {slot && (
                   <Select
                     aria-label={`Shape round ${FIELD_NAMES[field].toLowerCase()}`}

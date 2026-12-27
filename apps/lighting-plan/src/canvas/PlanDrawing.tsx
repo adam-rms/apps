@@ -25,7 +25,7 @@ import type {
 } from "../model";
 import { add, angleOf, distance, rotate } from "./geometry";
 import { gelColour, isDark } from "./gels";
-import { placeOf } from "./labels";
+import { drawnOffset, placeOf } from "./labels";
 import { withDimensionEnds } from "./arrange";
 import { formatLength, type Units } from "./units";
 import {
@@ -399,9 +399,16 @@ const FixtureView = memo(function FixtureView({
       {type?.labels.map((slot) => {
         const text = labelText(fixture, slot.field);
         if (!text || fixture.hiddenLabels.includes(slot.field)) return null;
-        const offset = fixture.labelOffsets[slot.field] ?? slot.offset;
-        const where = add(at, rotate(offset, rotation));
         const size = slot.sizePaperMm * look.scale;
+        const wide = textWidth(text, size, slot.bold);
+        const offset = drawnOffset(
+          type,
+          slot,
+          fixture.labelOffsets[slot.field],
+          wide,
+          size,
+        );
+        const where = add(at, rotate(offset, rotation));
         const inside =
           !!type && placeOf(type, { ...slot, offset }) === "inside";
         return (
@@ -417,10 +424,10 @@ const FixtureView = memo(function FixtureView({
             {inside && slot.frame === "none" && (
               // A patch of the fixture's own fill, so the symbol's lines don't run through it.
               <rect
-                x={where.x - textWidth(text, size, slot.bold) / 2 - size * 0.15}
-                y={where.y - size * 0.5}
-                width={textWidth(text, size, slot.bold) + size * 0.3}
-                height={size}
+                x={where.x - wide / 2 - size * 0.1}
+                y={where.y - size * 0.45}
+                width={wide + size * 0.2}
+                height={size * 0.9}
                 fill={fill}
                 stroke="none"
               />
@@ -429,6 +436,7 @@ const FixtureView = memo(function FixtureView({
               at={where}
               size={size}
               bold={slot.bold}
+              italic={slot.italic}
               colour={
                 // White on a dark symbol, for a plain label written inside it.
                 dark && !selected && slot.frame === "none" && inside

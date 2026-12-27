@@ -174,6 +174,7 @@ export function fixtureTypeFromOwn(symbol: OwnSymbol, id: string): FixtureType {
               frame: "none",
               sizePaperMm: 2.5,
               bold: false,
+              italic: false,
             },
           ],
     assetTypeUuid: symbol.assetTypeUuid,

@@ -82,7 +82,12 @@ const fixture = (plan: PlanDocument, id: string) =>
   plan.fixtures.find((f) => f.id === id)!;
 import { gelColour, isDark } from "../src/canvas/gels";
 import { pathBounds } from "../src/canvas/geometry";
-import { placeLabel, placeOf, symbolReach } from "../src/canvas/labels";
+import {
+  drawnOffset,
+  placeLabel,
+  placeOf,
+  symbolReach,
+} from "../src/canvas/labels";
 import { formatHeight, formatLength, parseLength } from "../src/canvas/units";
 import { fixtureTypeSchema, shapeSchema } from "../src/model";
 
@@ -726,5 +731,46 @@ describe("fitting the sheet to the drawing", () => {
     const fitted = fitSheet(plan, "schematic");
     expect(fitted.page.centre).toEqual(plan.page.centre);
     expect(fitted.page.schematic).not.toBeNull();
+  });
+});
+
+describe("a label inside a small symbol", () => {
+  const type = (path: string) =>
+    ({ symbol: { path }, labels: [] }) as unknown as Parameters<
+      typeof drawnOffset
+    >[0];
+  const slot = {
+    field: "channel",
+    offset: { x: 0, y: 0 },
+    frame: "none",
+    sizePaperMm: 2.5,
+    bold: false,
+    italic: false,
+  } as const;
+  const large = type("M-150 -200 H150 V200 H-150 Z");
+  const small = type("M-60 -40 H60 V40 H-60 Z");
+
+  it("stays inside a symbol that holds it", () => {
+    expect(drawnOffset(large, slot, undefined, 200, 125)).toEqual({
+      x: 0,
+      y: 0,
+    });
+  });
+
+  it("is written behind a symbol too small for it, so the symbol shows", () => {
+    expect(drawnOffset(small, slot, undefined, 200, 125)).toEqual({
+      x: 0,
+      y: -140,
+    });
+  });
+
+  it("stays where it was dragged, or in its frame", () => {
+    expect(drawnOffset(small, slot, { x: 5, y: 5 }, 200, 125)).toEqual({
+      x: 5,
+      y: 5,
+    });
+    expect(
+      drawnOffset(small, { ...slot, frame: "circle" }, undefined, 200, 125),
+    ).toEqual({ x: 0, y: 0 });
   });
 });

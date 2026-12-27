@@ -76,6 +76,7 @@ export function fixtureTypeFromLibrary(
             frame: "none",
             sizePaperMm: 2.5,
             bold: false,
+            italic: false,
           },
         ],
     cells: 1,

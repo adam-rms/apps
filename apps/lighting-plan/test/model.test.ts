@@ -68,6 +68,7 @@ function rigged(): PlanDocument {
         frame: "circle",
         sizePaperMm: 2.5,
         bold: false,
+        italic: true,
       },
     ],
     cells: 2,
