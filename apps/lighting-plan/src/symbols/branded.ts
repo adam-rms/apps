@@ -1,7 +1,7 @@
 // Named fixtures. Every figure is the maker's published one, with where it came from, or is left
 // out. Where a maker's dimensions weren't found, the symbol is drawn at a typical size for its
 // class and marked "nominal".
-import type { LibraryFixture } from "./types";
+import type { LibraryEntry } from "./types";
 
 const tc = (file: string) =>
   `https://www.theatrecrafts.com/archive/documents/${file}`;
@@ -15,7 +15,7 @@ const s4 = (
   degrees: number,
   weightKg: number,
   lensWidth?: number,
-): LibraryFixture => ({
+): LibraryEntry => ({
   key: `etc-source-four-${degrees}`,
   name: `ETC Source Four ${degrees}°`,
   shortName: `S4 ${degrees}`,
@@ -36,7 +36,7 @@ const s4 = (
 const HEAD_NOTE =
   "Its base is drawn at the published width and depth. The head is a typical size.";
 
-export const BRANDED: LibraryFixture[] = [
+export const BRANDED: LibraryEntry[] = [
   // --- ETC ---
   s4(5, 8.7, 330),
   s4(10, 6.8, 310),

@@ -7,7 +7,7 @@ It's being built. So far it has the plan document every part of the editor share
 ## What it shows
 
 - **A document that doesn't depend on what draws it** (`src/model`): fixtures and what paperwork needs to know about each, the positions they hang on, fixture types and their symbols, layers, the set, notes, backdrops and page setup. One Zod schema checks a saved plan, fills in what an older plan doesn't have and gives the editor its types.
-- **A symbol library drawn from sizes** (`src/symbols`): each fixture's symbol is worked out from its length and width by one small function per family of lantern, so a new fixture is a line of data, not a drawing. Each named fixture carries its maker's published figures and where they came from.
+- **A symbol library drawn from sizes** (`src/symbols`): each fixture's symbol is worked out from its length and width by one small function per family of lantern, so a new fixture is a line of data, not a drawing. Each named fixture carries its maker's published figures and where they came from. Every fixture also has the other names people call it, and `searchLibrary` finds it by any of them, so "mac viper" or "s4 26" comes up with the right light.
 - **Files on records** (`src/data.ts`): each plan is a JSON file on the project or location, saved with `ifVersion`, so it never writes over someone else's change. A project's page reads its venue's plans with `files.list({ on: "venue" })`.
 - **Linking to stock:** a fixture type can name the asset type it is, and a fixture the one asset it is, by their UUIDs. The plan still opens if either has gone.
 - **Read only for viewers:** `context.canWriteFiles` says whether the member may change the project's files.

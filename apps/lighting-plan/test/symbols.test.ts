@@ -4,7 +4,9 @@ import {
   SYMBOL_LIBRARY,
   fixtureTypeFromLibrary,
   librarySymbol,
+  searchLibrary,
 } from "../src/symbols";
+import { ALIASES } from "../src/symbols/aliases";
 
 describe("the symbol library", () => {
   it("gives every fixture a key of its own", () => {
@@ -56,5 +58,56 @@ describe("the symbol library", () => {
     );
     // A PAR can hangs nearer its front than its back.
     expect(par.bounds.maxY).toBeLessThan(-par.bounds.minY);
+  });
+});
+
+describe("searching the library", () => {
+  const first = (text: string) => searchLibrary(text)[0]?.key;
+
+  it("gives every fixture aliases, and has none for a fixture that isn't there", () => {
+    const keys = new Set(SYMBOL_LIBRARY.map((f) => f.key));
+    for (const key of Object.keys(ALIASES))
+      expect(keys.has(key), key).toBe(true);
+    for (const f of SYMBOL_LIBRARY)
+      expect(f.aliases.length, f.key).toBeGreaterThanOrEqual(3);
+  });
+
+  it.each([
+    ["mac viper", "martin-mac-viper-profile"],
+    ["MacViper", "martin-mac-viper-profile"],
+    ["viper", "martin-mac-viper-profile"],
+    ["s4 26", "etc-source-four-26"],
+    ["source 4 26", "etc-source-four-26"],
+    ["source four 50", "etc-source-four-50"],
+    ["s4 junior zoom", "etc-source-four-jr-zoom"],
+    ["s4 par", "etc-source-four-par-ea"],
+    ["sharpy", "claypaky-sharpy"],
+    ["clay paky sharpy plus", "claypaky-sharpy-plus"],
+    ["megapoint", "robe-megapointe"],
+    ["spider", "robe-spiider"],
+    ["aura xb", "martin-mac-aura-xb"],
+    ["quartet fresnel", "strand-quartet-f"],
+    ["sl 23/50", "strand-sl-23-50"],
+    ["rj 614", "robert-juliat-614sx"],
+    ["lustr x8", "etc-source-four-led-series-3-lustr-x8"],
+    ["atomic", "martin-atomic-3000-dmx"],
+    ["sunstrip", "showtec-sunstrip-active-mkii"],
+    ["titan", "astera-titan-tube"],
+    ["parcan", "generic-par-64"],
+    ["birdie", "generic-par-16"],
+    ["glitter ball", "generic-mirror-ball-300"],
+    ["hazer", "generic-hazer"],
+    ["barndoor", "generic-barn-door"],
+  ])("finds %s", (text, key) => {
+    expect(first(text)).toBe(key);
+  });
+
+  it("finds a family by what kind of light it is", () => {
+    const keys = searchLibrary("moving head", 100).map((f) => f.key);
+    expect(keys).toContain("generic-moving-spot");
+    expect(keys).toContain("robe-megapointe");
+    expect(searchLibrary("leko", 100).length).toBeGreaterThan(20);
+    expect(searchLibrary("nothing like this")).toEqual([]);
+    expect(searchLibrary("")).toHaveLength(50);
   });
 });

@@ -1,12 +1,14 @@
 // The editor's symbol library: our own drawings of fixtures seen from above, each at its real
 // size, with what its maker publishes about it.
 import type { FixtureType } from "../model";
+import { ALIASES } from "./aliases";
 import { BRANDED } from "./branded";
 import { drawSymbol, type Drawn } from "./draw";
 import { GENERIC } from "./generic";
 import type { LibraryFixture } from "./types";
 
 export * from "./types";
+export { searchLibrary } from "./search";
 export {
   drawSymbol,
   type Drawn,
@@ -18,7 +20,10 @@ export {
 export const SYMBOL_LIBRARY: readonly LibraryFixture[] = [
   ...GENERIC,
   ...BRANDED,
-];
+].map((f) => ({
+  ...f,
+  aliases: ALIASES[f.key] ?? [],
+}));
 
 const byKey = new Map(SYMBOL_LIBRARY.map((f) => [f.key, f]));
 const drawn = new Map<string, Drawn>();

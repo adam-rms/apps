@@ -47,7 +47,12 @@ export interface LibraryFixture {
   /** In degrees, narrowest to widest, where the beam zooms. */
   zoom?: [number, number];
   modes?: { name: string; addresses: number }[];
+  /** Other names people search by. Filled in from `aliases.ts`. */
+  aliases: string[];
   /** Where each figure came from. */
   sources?: { url: string; gives: string }[];
   note?: string;
 }
+
+/** A fixture as its data file writes it, before its aliases are joined on. */
+export type LibraryEntry = Omit<LibraryFixture, "aliases">;
