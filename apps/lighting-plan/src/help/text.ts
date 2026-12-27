@@ -51,7 +51,7 @@ export const SELECTION_HINTS = {
   fixture:
     "The position this fixture hangs on is tinted blue. An orange dot means it's on none. Drag the round handle to turn it in steps of 15°, or a label's dashed box to move that label.",
   position:
-    "Drag a square handle to move that end. Moving a position takes its fixtures with it.",
+    "Drag a square handle to move that end, or drag the name to move it. Moving a position takes its fixtures with it.",
   line: "Drag a square handle to move that end of the line.",
   sized: "Drag a corner handle to resize it. The opposite corner stays put.",
   note: "Double-click the note to change its text.",
@@ -245,6 +245,7 @@ export const GUIDE: GuideSection[] = [
         "Hang fixtures on them with **Add fixture** (`F`).",
         "Open **Paperwork** to number and patch them.",
       ],
+      "Under **Sheet**, **Drawing title** is printed in the title block, such as Lighting plan. **Fit the sheet to the drawing** moves and scales the sheet so everything is inside the border and clear of the title block. An orange line there tells you when part of the drawing is outside the border.",
       "The two dashed red lines are the centre line and the setting line. Everything is measured from where they cross: across is the distance towards stage left, and upstage is the distance away from the audience.",
       "On a narrow page, such as a laptop, the toolbar's buttons show only their icons, and the zoom buttons move to the top right of the drawing. Hover over a button to see its name and what it does.",
     ],
@@ -258,6 +259,7 @@ export const GUIDE: GuideSection[] = [
       "Select a position to see a square handle at each end. Drag one to move that end. Drag the position itself, and its fixtures go with it.",
       "In **Details**, set the position's kind, such as bar, truss, ladder or boom, and its height, which is written beside its name. **Number units along it** numbers its fixtures in order.",
       "**Ruler marks every** draws a tick along the position at the spacing you enter, such as every 500 mm, to measure hanging places from.",
+      "**The name.** Select a position and drag its name to move it on the drawing. **Details** sets the name's size on paper, bold and italic, and whether its height is written after it. **Put the name back** returns it to where it started.",
       "Any box that takes a length accepts millimetres, metres, or feet and inches. For example: 2400, 2.4m or 8' 6\".",
     ],
   },
