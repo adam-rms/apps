@@ -345,6 +345,8 @@ export const pageSchema = z.object({
   widthPaperMm: z.number().min(50).max(5000).default(841),
   heightPaperMm: z.number().min(50).max(5000).default(594),
   marginPaperMm: z.number().min(0).max(200).default(10),
+  /** The smallest text that reads on the printed sheet. Checks flag anything written smaller. */
+  minTextPaperMm: z.number().min(0.5).max(20).default(1.8),
   /** 50 means 1:50. */
   scale: z.number().min(1).max(1000).default(50),
   /** The layout that's printed. A schematic plan is marked "not to scale". */
