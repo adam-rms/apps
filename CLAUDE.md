@@ -90,6 +90,7 @@ An App is a manifest and one ES module of handlers, and optionally pages. AdamRM
 CI publishes on every push to `main` (`.github/workflows/ci.yml`, `npm run release`).
 
 - **A version is `major.minor.patch`.** The major and minor are the App's `package.json` version. The patch is the number of commits in this repository, so each commit gets a higher version without anyone typing one. Raise the minor for a new feature, and the major when an upgrade changes how the App behaves for organisations.
+- **A published version never changes.** AdamRMS refuses a version number it already has with different content, and nothing deletes one. So a fix is always a new commit, which gets a new version. `main` can't be force-pushed, so the commit count only goes up. The publish job only runs for the newest commit on `main`, so re-running an old run can't publish an older App over a newer one.
 - **Only changed Apps are published.** AdamRMS compares each App with its newest published version (name, description, manifest, code and page files) and skips it if nothing changed. So version numbers jump: 1.0.37 can follow 1.0.12.
 - **A dependency update republishes Apps with pages,** because their built files change. That's expected.
 - **The publish token** is the `ADAMRMS_PUBLISH_TOKEN` repository secret. `ADAMRMS_URL` (a repository variable) points publishing somewhere other than production.
