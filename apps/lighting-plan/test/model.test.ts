@@ -87,6 +87,8 @@ function rigged(): PlanDocument {
     purpose: "Front wash SR",
     focusNote: "",
     inUse: true,
+    fill: "#ffd24d",
+    hiddenLabels: ["purpose"],
     labelOffsets: { channel: { x: 200, y: 900 } },
     groupId: null,
     accessories: ["Iris"],

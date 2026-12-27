@@ -3,6 +3,7 @@ import {
   Alert,
   Button,
   Center,
+  FileButton,
   Group,
   Loader,
   Stack,
@@ -11,9 +12,14 @@ import {
   Title,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { IconCopy, IconPlus } from "@tabler/icons-react";
+import { IconCopy, IconPlus, IconUpload } from "@tabler/icons-react";
 import { adamrms, errorMessage } from "./bridge";
-import { loadPlans, savePlan, type LoadedPlan } from "./data";
+import { loadPlans, savePicture, savePlan, type LoadedPlan } from "./data";
+import {
+  importLxxplot,
+  PlotFormatError,
+  XmlParseError,
+} from "./exchange/lxxplot";
 import { newPlan, uid } from "./model";
 
 /**
@@ -53,6 +59,51 @@ export default function App() {
     }
   };
 
+  /** Opens a plan file drawn elsewhere as a new plan here. Its pictures are saved as files beside it. */
+  const importPlan = async (chosen: File | null) => {
+    if (!chosen) return;
+    setCreating(true);
+    try {
+      const name = chosen.name.replace(/\.[^.]+$/, "");
+      const { plan, pendingBackdrops, warnings } = importLxxplot(
+        await chosen.text(),
+        { name },
+      );
+      for (const [index, picture] of pendingBackdrops.entries()) {
+        const fileUuid = await savePicture(
+          `${name} drawing ${index + 1}`,
+          picture.type,
+          picture.base64,
+        );
+        plan.backdrops.push({
+          ...picture.backdrop,
+          file: { on: "project", fileUuid },
+        });
+      }
+      const file = await savePlan(plan, null);
+      setPlans((current) => [...(current ?? []), { plan, file }]);
+      notifications.show({
+        color: warnings.length ? "yellow" : "green",
+        autoClose: warnings.length ? false : undefined,
+        title: "Plan imported.",
+        message: warnings.length
+          ? warnings.join(" ")
+          : `${plan.fixtures.length} fixtures on ${plan.positions.length} positions.`,
+      });
+    } catch (e) {
+      const notAPlan =
+        e instanceof PlotFormatError || e instanceof XmlParseError;
+      notifications.show({
+        color: "red",
+        message: notAPlan
+          ? "Couldn't import the plan. Choose a .lxxplot file that opens in the program that made it."
+          : `Couldn't import the plan. ${errorMessage(e)}`,
+      });
+    } finally {
+      setCreating(false);
+    }
+  };
+
   if (error)
     return (
       <Alert color="red" title="Couldn't load the lighting plans" m="md">
@@ -83,6 +134,22 @@ export default function App() {
                 Start from {venuePlan.plan.name}
               </Button>
             ))}
+            <FileButton
+              key={plans.length}
+              accept=".lxxplot"
+              onChange={importPlan}
+            >
+              {(props) => (
+                <Button
+                  {...props}
+                  variant="default"
+                  leftSection={<IconUpload size={16} />}
+                  disabled={creating}
+                >
+                  Import plan
+                </Button>
+              )}
+            </FileButton>
             <Button
               leftSection={<IconPlus size={16} />}
               loading={creating}

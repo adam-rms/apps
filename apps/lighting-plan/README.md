@@ -2,7 +2,7 @@
 
 Draws a lighting plan on each project: the bars, the fixtures on them and the venue's set, to scale. It adds a **Lighting plan** tab to each project, and to each location for its venue's own plan, such as its house rig.
 
-It's being built. So far it has the plan document every part of the editor shares, and a page that lists a record's plans and makes new ones, on a project from one of its venue's. The editor itself comes next.
+It's being built. So far it has the plan document every part of the editor shares, and a page that lists a record's plans and makes new ones, on a project from one of its venue's, or from a `.lxxplot` file with **Import plan**. The editor itself comes next.
 
 ## What it shows
 

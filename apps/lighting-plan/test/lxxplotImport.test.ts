@@ -130,6 +130,22 @@ describe("importLxxplot", () => {
     expect(plan.fixtures[0].labelOffsets).toEqual({});
   });
 
+  it("keeps a fixture's colour-coding, and hides labels the file didn't draw", () => {
+    // The first fixture is filled blue. The second has no fill.
+    expect(plan.fixtures[0].fill).toBe("#0000ff");
+    expect(plan.fixtures[1].fill).toBeNull();
+    expect(plan.fixtures[0].hiddenLabels).toEqual([]);
+
+    // A second fixture of the same type with a unit number but no label drawn for it.
+    const twice = source
+      .replace("<kid>missing-type</kid>", "<kid>fres-1k</kid>")
+      .replace('<info k="num" v="" />', '<info k="num" v="4" />');
+    const [first, second] = importLxxplot(twice).plan.fixtures;
+    expect(first.hiddenLabels).toEqual([]);
+    expect(second.unit).toBe("4");
+    expect(second.hiddenLabels).toEqual(["unit"]);
+  });
+
   it("brings fixture types across with this editor's symbols, never the file's", () => {
     const [fresnel, led, unknown] = plan.fixtureTypes;
     expect(fresnel).toMatchObject({

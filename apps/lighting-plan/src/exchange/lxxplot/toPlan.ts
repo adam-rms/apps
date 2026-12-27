@@ -276,6 +276,8 @@ export function toPlan(
     opacity: 1,
   });
 
+  const shownFields = new Map<Fixture, Set<FixtureField>>();
+
   const addFixture = (
     item: Parsed.FixtureItem,
     layerId: string,
@@ -327,6 +329,12 @@ export function toPlan(
       schematic: null,
       focus: null,
       inUse: true,
+      // White is the file's own default, so only another colour is colour-coding.
+      fill:
+        item.style.fill && cssColour(item.style.fillColour) !== "#ffffff"
+          ? cssColour(item.style.fillColour)
+          : null,
+      hiddenLabels: [],
       labelOffsets: {},
       unit: "",
       channel: "",
@@ -390,9 +398,12 @@ export function toPlan(
     const radians = (turn * Math.PI) / 180;
     const front = { x: -Math.sin(radians), y: Math.cos(radians) };
     const right = { x: Math.cos(radians), y: Math.sin(radians) };
+    const shown = new Set<FixtureField>();
+    shownFields.set(fixture, shown);
     for (const label of item.labels) {
       const field = FIELD_OF_KEY[label.key];
       if (!field) continue;
+      shown.add(field);
       const centre = place(centreOf(label.bounds));
       const dx = centre.x - at.x;
       const dy = centre.y - at.y;
@@ -637,6 +648,15 @@ export function toPlan(
     const drop = drops.get(fixture);
     if (drop !== undefined && nearest.position.z !== null)
       fixture.z = round(nearest.position.z + drop);
+  }
+
+  // A type shows a field's label on all its fixtures. Hide it on those the file drew without one.
+  for (const fixture of fixtures) {
+    const shown = shownFields.get(fixture);
+    for (const slot of typeById.get(fixture.typeId)?.labels ?? []) {
+      if (slot.field === "address" || shown?.has(slot.field)) continue;
+      if (fixture[slot.field] !== "") fixture.hiddenLabels.push(slot.field);
+    }
   }
 
   if (pendingBackdrops.length > 50) {

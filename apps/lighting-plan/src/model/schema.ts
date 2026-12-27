@@ -203,6 +203,13 @@ export const fixtureSchema = z.object({
    * hookup, but still counted.
    */
   inUse: z.boolean().default(true),
+  /** A CSS colour that fills this fixture's symbol, to colour-code it. Null for the symbol's usual fill. */
+  fill: z.string().max(32).nullable().default(null),
+  /** Fields whose label isn't drawn beside this fixture, though its type shows them. */
+  hiddenLabels: z
+    .array(z.enum(FIXTURE_FIELDS))
+    .max(FIXTURE_FIELDS.length)
+    .default([]),
   /** A label moved by hand on this fixture alone, in place of its type's offset for that field. */
   labelOffsets: z
     .partialRecord(z.enum(FIXTURE_FIELDS), pointSchema)
