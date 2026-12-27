@@ -38,8 +38,9 @@ describe("importLxxplot", () => {
     // The origin is 400 points across and 590 down a page whose centre is at 420.5, 595.
     expect(plan.page.centre.x).toBeCloseTo((20.5 / 56.6929) * 1000, 0);
     expect(plan.page.centre.y).toBeCloseTo((-5 / 56.6929) * 1000, 0);
+    // The file's title block is drawn as it was, so the editor's own is off.
     expect(plan.page.titleBlock).toMatchObject({
-      shown: true,
+      shown: false,
       corner: "bottom-left",
     });
   });
@@ -212,8 +213,17 @@ describe("importLxxplot", () => {
     expect(path.kind === "path" && path.d).toMatch(/^M .* L .* C /);
   });
 
-  it("leaves the title block and key to the editor, and keeps nothing from inside them", () => {
-    expect(plan.notes).toEqual([]);
+  it("draws the title block as the file had it, and nothing from inside the key", () => {
+    const drawn = plan.notes.filter(
+      (note) => note.layerId === layerId("Title"),
+    );
+    expect(drawn.map((note) => note.text)).toEqual([
+      "The Winter Revue",
+      "Drawn for the get-in\nNot to scale",
+    ]);
+    // They're one group, so the member can move or delete the block as one thing.
+    expect(drawn[0].groupId).not.toBeNull();
+    expect(drawn[1].groupId).toBe(drawn[0].groupId);
     expect(
       plan.shapes.every((shape) => shape.layerId !== layerId("Title")),
     ).toBe(true);

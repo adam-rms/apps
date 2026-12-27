@@ -2,7 +2,8 @@
 //
 // The file measures in points on the page; a plan document measures in millimetres in the room.
 // Fixture symbols and the key's contents are never taken from the file: each fixture type gets a
-// symbol from `chooseSymbol`, and the editor draws its own key and title block.
+// symbol from `chooseSymbol`. A title block or a key drawn by hand comes across as it was drawn,
+// as shapes and notes, with the editor's own turned off.
 import {
   planDocumentSchema,
   uid,
@@ -18,6 +19,13 @@ import {
   type Shape,
   type Stroke,
 } from "../../model";
+import {
+  parsePathData,
+  transformSubpath,
+  writePathData,
+  type Matrix,
+} from "../../ownSymbols/paths";
+import { allItems } from "./parsePlot";
 import type * as Parsed from "./types";
 
 const MM_PER_POINT = 25.4 / 72;
@@ -91,11 +99,11 @@ const CUSTOM_KEYS = [
 ];
 
 const FIELD_LENGTHS: Record<FixtureField, number> = {
-  unit: 20,
-  channel: 20,
-  dimmer: 20,
+  unit: 100,
+  channel: 100,
+  dimmer: 100,
   address: 20,
-  circuit: 20,
+  circuit: 100,
   colour: 100,
   frost: 100,
   gobo: 100,
@@ -167,11 +175,63 @@ function angle(typed: string | undefined): number | null {
     : null;
 }
 
-function positionKind(name: string): Position["kind"] {
-  if (/ladder/i.test(name)) return "ladder";
-  if (/boom/i.test(name)) return "boom";
-  if (/truss/i.test(name)) return "truss";
-  return "bar";
+/**
+ * Some plans have a key made by hand: one fixture of each type, with how many there are and
+ * what it is typed into a field shown beside it, such as "12x PAR 64". It isn't a fixture in
+ * the rig, and its text is the best name there is for its type.
+ */
+function keyEntry(
+  item: Parsed.FixtureItem,
+): { label: Parsed.FieldLabel; text: string; name: string } | null {
+  for (const label of item.labels) {
+    const text = item.data[label.key]?.trim() ?? "";
+    const match = /^\d+\s*[x×]\s+(\S.*)$/i.exec(text);
+    if (match) return { label, text, name: match[1].trim() };
+  }
+  return null;
+}
+
+/** A type that says nothing about what its fixtures are, so each fixture's own text has to. */
+const CATCH_ALL_TYPE = /^(practical|special|effect|misc(ellaneous)?|other)s?$/i;
+
+/** What a fixture of a catch-all type is, where its channel, purpose or unit number says. */
+const EFFECTS: [RegExp, string][] = [
+  [/^(smoke|fog)( machine)?$/i, "Smoke machine"],
+  [/^haze(r| machine)?$/i, "Hazer"],
+  [/^proj(ector)?$/i, "Projector"],
+  [/^mirror ?ball$/i, "Mirror ball"],
+  [/^strobe$/i, "Strobe"],
+];
+
+function effectOf(item: Parsed.FixtureItem): string | null {
+  for (const key of ["chan", "use", "num"]) {
+    const value = item.data[key]?.trim() ?? "";
+    const found = EFFECTS.find(([pattern]) => pattern.test(value));
+    if (found) return found[1];
+  }
+  return null;
+}
+
+/** "09/08/2025", "2025-08-09" or "9 Aug 2025". */
+const DATE =
+  /^(\d{1,4}[./-]\d{1,2}[./-]\d{1,4}|\d{1,2}(st|nd|rd|th)? [a-z]{3,9},? \d{2,4})$/i;
+
+/** Everywhere the file draws something, as page points, to see how close it comes to the paper's edge. */
+function* drawnPoints(items: Parsed.Item[]): Generator<Parsed.Point> {
+  const corners = function* (box: Parsed.Rect) {
+    yield { x: box.x, y: box.y };
+    yield { x: box.x + box.width, y: box.y + box.height };
+  };
+  for (const item of items) {
+    if (item.type === "group") yield* drawnPoints(item.items);
+    else if (item.type === "line" || item.type === "position") {
+      yield item.start;
+      yield item.end;
+    } else if (item.type === "fixture") yield item.centre;
+    else if ("bounds" in item && item.bounds) yield* corners(item.bounds);
+    if (item.type === "fixture" || item.type === "position")
+      for (const label of item.labels) yield* corners(label.bounds);
+  }
 }
 
 export function toPlan(
@@ -205,8 +265,16 @@ export function toPlan(
     greyed: layer.dimmed,
   }));
 
+  // What a key made by hand calls each type.
+  const keyNames = new Map<string, string>();
+  for (const { item } of allItems(parsed)) {
+    if (item.type !== "fixture" || keyNames.has(item.fixtureTypeId)) continue;
+    const entry = keyEntry(item);
+    if (entry) keyNames.set(item.fixtureTypeId, entry.name);
+  }
+
   // Fixture types.
-  const fixtureTypes: FixtureType[] = parsed.fixtureTypes.map((type) => {
+  const makeType = (type: Parsed.FixtureType): FixtureType => {
     const footprint = Math.max(
       0,
       ...(type.dmx?.channels ?? []).map((channel) =>
@@ -216,11 +284,15 @@ export function toPlan(
         ),
       ),
     );
-    const symbol = options.chooseSymbol?.(type) ?? PLAIN_SYMBOL;
+    // The plan's own key says what the type is, whatever library entry it was drawn from.
+    const keyName = keyNames.get(type.id);
+    const symbol =
+      options.chooseSymbol?.(keyName ? { ...type, keyName } : type) ??
+      PLAIN_SYMBOL;
     return {
       id: type.id.slice(0, 64),
-      name: (type.fullName || type.name).slice(0, 200),
-      shortName: type.name.slice(0, 40),
+      name: (keyName || type.fullName || type.name).slice(0, 200),
+      shortName: (keyName || type.name).slice(0, 40),
       manufacturer: (symbol.manufacturer ?? "").slice(0, 200),
       wattage: type.watts !== undefined && type.watts >= 0 ? type.watts : null,
       weightKg: weightKg(type.weight),
@@ -247,7 +319,11 @@ export function toPlan(
       cells: 1,
       assetTypeUuid: null,
     };
-  });
+  };
+  const fixtureTypes: FixtureType[] = parsed.fixtureTypes.map(makeType);
+  const parsedTypes = new Map(
+    parsed.fixtureTypes.map((type) => [type.id.slice(0, 64), type]),
+  );
   const typeById = new Map(fixtureTypes.map((type) => [type.id, type]));
   const customLabel = new Map(
     parsed.fields.map((field) => [field.key, field.label]),
@@ -260,11 +336,10 @@ export function toPlan(
   const pendingBackdrops: PendingBackdrop[] = [];
   const usedIds = new Set<string>();
   let keyShown = false;
-  let titleBlock: PlanDocument["page"]["titleBlock"] = {
-    shown: false,
-    corner: "bottom-right",
-    logoFileUuid: null,
-  };
+  let corner: PlanDocument["page"]["titleBlock"]["corner"] = "bottom-right";
+  let title = "";
+  let date = "";
+  let cut = 0;
 
   const drawn = (
     style: Parsed.Style,
@@ -312,6 +387,19 @@ export function toPlan(
       };
       fixtureTypes.push(type);
       typeById.set(type.id, type);
+    }
+    // A smoke machine drawn as a "Practical" gets a type, and so a symbol, of its own.
+    const effect = effectOf(item);
+    const from = parsedTypes.get(type.id);
+    if (effect && from && CATCH_ALL_TYPE.test(from.name)) {
+      const id = `${type.id.slice(0, 40)}-${effect.toLowerCase().replace(/ /g, "-")}`;
+      let made = typeById.get(id);
+      if (!made) {
+        made = makeType({ id, name: effect, kind: "", data: {} });
+        fixtureTypes.push(made);
+        typeById.set(id, made);
+      }
+      type = made;
     }
 
     const at = place(item.centre);
@@ -364,6 +452,7 @@ export function toPlan(
     for (const [key, field] of Object.entries(FIELD_OF_KEY)) {
       const value = item.data[key]?.trim();
       if (!value || field === "address") continue;
+      if (value.length > FIELD_LENGTHS[field]) cut++;
       fixture[field] = value.slice(0, FIELD_LENGTHS[field]);
     }
     // "101" or "2/101" is an address. Anything else stays as the dimmer's text only.
@@ -447,6 +536,83 @@ export function toPlan(
   const drops = new Map<Fixture, number>();
   const hangs = new Map<Fixture, string>();
 
+  const addNote = (
+    written: string,
+    item: Pick<
+      Parsed.FieldLabel,
+      "bounds" | "align" | "font" | "rotation" | "style"
+    >,
+    layerId: string,
+    groupId: string | null,
+  ) => {
+    // The note's point is on the side its text is aligned to, halfway down its box.
+    const anchorX =
+      item.align === "left"
+        ? item.bounds.x
+        : item.align === "right"
+          ? item.bounds.x + item.bounds.width
+          : item.bounds.x + item.bounds.width / 2;
+    notes.push({
+      id: uid(),
+      layerId,
+      groupId,
+      shownIn: "both",
+      at: place({ x: anchorX, y: item.bounds.y + item.bounds.height / 2 }),
+      text: written.slice(0, 2000),
+      sizePaperMm: Math.max(
+        0.5,
+        Math.min(200, round(item.font.size * MM_PER_POINT, 2)),
+      ),
+      bold: /bold/i.test(item.font.name),
+      italic: /italic|oblique/i.test(item.font.name),
+      rotation: rotation(item.rotation),
+      align: item.align,
+      colour: cssColour(item.style.strokeColour),
+    });
+  };
+
+  // One line of a key made by hand: its type's symbol, as a drawing, and what's written by it.
+  const addKeyEntry = (
+    item: Parsed.FixtureItem,
+    entry: NonNullable<ReturnType<typeof keyEntry>>,
+    layerId: string,
+    groupId: string | null,
+  ) => {
+    const group = groupId ?? uid();
+    const type = typeById.get(item.fixtureTypeId.slice(0, 64));
+    const at = place(item.centre);
+    const radians = (rotation(item.rotation) * Math.PI) / 180;
+    const cos = Math.cos(radians);
+    const sin = Math.sin(radians);
+    const onPlan: Matrix = [cos, sin, -sin, cos, at.x, at.y];
+    const outline = (d: string, fill: string | null, widthPaperMm: number) => {
+      let moved = "";
+      try {
+        moved = writePathData(
+          parsePathData(d).map((sub) => transformSubpath(onPlan, sub)),
+        );
+      } catch {
+        // A symbol that can't be read is left out of the key. Its name is still written.
+      }
+      if (!moved || moved.length > 200_000) return;
+      shapes.push({
+        id: uid(),
+        layerId,
+        groupId: group,
+        shownIn: "both",
+        stroke: { colour: "#000000", widthPaperMm, dashPaperMm: [] },
+        fill,
+        opacity: 1,
+        kind: "path",
+        d: moved,
+      });
+    };
+    const symbol = type?.symbol ?? PLAIN_SYMBOL;
+    outline(symbol.path, "#ffffff", 0.25);
+    if (symbol.detailPath) outline(symbol.detailPath, null, 0.15);
+    addNote(entry.text, entry.label, layerId, group);
+  };
+
   const add = (item: Parsed.Item, layerId: string, groupId: string | null) => {
     switch (item.type) {
       case "rect": {
@@ -498,30 +664,7 @@ export function toPlan(
       }
       case "text": {
         if (!item.text.trim()) break;
-        // The note's point is on the side its text is aligned to, halfway down its box.
-        const anchorX =
-          item.align === "left"
-            ? item.bounds.x
-            : item.align === "right"
-              ? item.bounds.x + item.bounds.width
-              : item.bounds.x + item.bounds.width / 2;
-        notes.push({
-          id: uid(),
-          layerId,
-          groupId,
-          shownIn: "both",
-          at: place({ x: anchorX, y: item.bounds.y + item.bounds.height / 2 }),
-          text: item.text.slice(0, 2000),
-          sizePaperMm: Math.max(
-            0.5,
-            Math.min(200, round(item.font.size * MM_PER_POINT, 2)),
-          ),
-          bold: /bold/i.test(item.font.name),
-          italic: /italic|oblique/i.test(item.font.name),
-          rotation: rotation(item.rotation),
-          align: item.align,
-          colour: cssColour(item.style.strokeColour),
-        });
+        addNote(item.text, item, layerId, groupId);
         break;
       }
       case "image": {
@@ -546,26 +689,35 @@ export function toPlan(
       }
       case "group": {
         if (item.role === "titleBlock") {
-          // The editor draws its own title block. Only which corner it's in comes across.
+          // It comes across as it was drawn, like any group. Its corner, its date and the
+          // drawing's title are also kept, for the editor's own title block if that's turned on.
           const boxes = item.items.flatMap((part) =>
             "bounds" in part && part.bounds ? [part.bounds] : [],
           );
-          const x = boxes.length
-            ? boxes.reduce((sum, box) => sum + box.x + box.width / 2, 0) /
-              boxes.length
-            : 0;
-          const y = boxes.length
-            ? boxes.reduce((sum, box) => sum + box.y + box.height / 2, 0) /
-              boxes.length
-            : 0;
-          const vertical = y > parsed.page.height / 2 ? "bottom" : "top";
-          const horizontal = x > parsed.page.width / 2 ? "right" : "left";
-          titleBlock = {
-            shown: true,
-            corner: `${vertical}-${horizontal}`,
-            logoFileUuid: null,
-          };
-          break;
+          if (boxes.length) {
+            const x =
+              boxes.reduce((sum, box) => sum + box.x + box.width / 2, 0) /
+              boxes.length;
+            const y =
+              boxes.reduce((sum, box) => sum + box.y + box.height / 2, 0) /
+              boxes.length;
+            corner = `${y > parsed.page.height / 2 ? "bottom" : "top"}-${x > parsed.page.width / 2 ? "right" : "left"}`;
+          }
+          const written = item.items.flatMap((part) =>
+            part.type === "text" && !part.documentField && part.text.trim()
+              ? [part]
+              : [],
+          );
+          date ||=
+            written.find((part) => DATE.test(part.text.trim()))?.text ?? "";
+          title ||=
+            written
+              .filter(
+                (part) =>
+                  !DATE.test(part.text.trim()) &&
+                  !/:\s*$|\n/.test(part.text.trim()),
+              )
+              .sort((a, b) => b.font.size - a.font.size)[0]?.text ?? "";
         }
         const id = uid();
         for (const part of item.items) add(part, layerId, groupId ?? id);
@@ -581,21 +733,15 @@ export function toPlan(
         const label = item.labels.find(
           (candidate) => candidate.key === "pname",
         );
-        let nameShown: Position["nameShown"] = "none";
-        if (name && label) {
-          const at = place(centreOf(label.bounds));
-          nameShown =
-            Math.hypot(at.x - start.x, at.y - start.y) <=
-            Math.hypot(at.x - end.x, at.y - end.y)
-              ? "start"
-              : "end";
-        }
+        // The name is written where the file drew it. A name with no label isn't drawn.
+        const named = name && label ? place(centreOf(label.bounds)) : null;
         positions.push({
           id: uid(),
           layerId,
           groupId,
           name,
-          kind: positionKind(name),
+          // The file draws every position as a plain line, so each is a bar here.
+          kind: "bar",
           path: [start, end],
           schematic: null,
           z:
@@ -604,20 +750,33 @@ export function toPlan(
               : null,
           widthMm: 48,
           stroke: stroke(item.style),
-          nameShown,
+          nameShown: named ? "start" : "none",
+          nameOffset: named
+            ? { x: round(named.x - start.x), y: round(named.y - start.y) }
+            : null,
+          nameSizePaperMm: label
+            ? Math.max(
+                0.5,
+                Math.min(50, round(label.font.size * MM_PER_POINT, 2)),
+              )
+            : 3,
+          nameBold: label ? /bold/i.test(label.font.name) : true,
+          nameItalic: label ? /italic|oblique/i.test(label.font.name) : false,
+          // A height is written only where the file drew a label for it.
+          heightShown: item.labels.some((candidate) => candidate.key === "ht"),
           numberedFrom: "start",
           rulerEveryMm: null,
-          nameOffset: null,
-          nameSizePaperMm: 3,
-          nameBold: true,
-          nameItalic: false,
-          heightShown: true,
           safeWorkingLoadKg: null,
           notes: "",
         });
         break;
       }
       case "fixture": {
+        const entry = keyEntry(item);
+        if (entry) {
+          addKeyEntry(item, entry, layerId, groupId);
+          break;
+        }
         const fixture = addFixture(item, layerId, groupId);
         const drop = Number(item.data.adj_z);
         if (item.data.adj_z && Number.isFinite(drop) && drop !== 0)
@@ -672,6 +831,26 @@ export function toPlan(
     }
   }
 
+  if (cut > 0)
+    warnings.add(
+      cut === 1
+        ? "1 value was too long for its field, so its end was cut off."
+        : `${cut} values were too long for their fields, so their ends were cut off.`,
+    );
+
+  // The editor draws a border inside the page's margin. Keep it clear of what the file drew.
+  let edge = Infinity;
+  for (const layer of parsed.layers)
+    for (const point of drawnPoints(layer.items))
+      edge = Math.min(
+        edge,
+        point.x,
+        point.y,
+        parsed.page.width - point.x,
+        parsed.page.height - point.y,
+      );
+  const margin = Math.max(0, Math.min(10, Math.floor(edge * MM_PER_POINT)));
+
   if (pendingBackdrops.length > 50) {
     pendingBackdrops.length = 50;
     warnings.add(
@@ -686,13 +865,17 @@ export function toPlan(
       show: parsed.show.slice(0, 200),
       venue: parsed.venue.slice(0, 200),
       designer: parsed.designer.slice(0, 200),
+      title: title.trim().slice(0, 200),
+      date: date.trim().slice(0, 40),
     },
     page: {
       widthPaperMm: round(parsed.page.width * MM_PER_POINT),
       heightPaperMm: round(parsed.page.height * MM_PER_POINT),
       scale: Math.max(1, Math.min(1000, parsed.scale.ratio)),
       centre: place({ x: parsed.page.width / 2, y: parsed.page.height / 2 }),
-      titleBlock,
+      marginPaperMm: margin,
+      // The file's own title block, if it had one, is drawn above as shapes and notes.
+      titleBlock: { shown: false, corner },
       keyShown,
     },
     layers: layers.length > 0 ? layers : [{ id: uid(), name: "Rig" }],

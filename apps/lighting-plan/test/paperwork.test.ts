@@ -448,9 +448,11 @@ describe("edits", () => {
     expect(setFixtureField(plan, ["h"], "position", "Nowhere")).toMatchObject({
       ok: false,
     });
-    expect(setFixtureField(plan, ["h"], "unit", "x".repeat(21))).toMatchObject({
-      ok: false,
-    });
+    expect(setFixtureField(plan, ["h"], "unit", "x".repeat(101))).toMatchObject(
+      {
+        ok: false,
+      },
+    );
     expect(setFixtureField(plan, ["h"], "wattage", "5")).toMatchObject({
       ok: false,
     });
