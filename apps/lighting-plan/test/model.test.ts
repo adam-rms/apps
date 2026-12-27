@@ -48,7 +48,11 @@ function rigged(): PlanDocument {
     beamAngle: 26,
     fieldAngle: null,
     modes: [],
-    symbol: { key: "etc-source-four-26", path: "M-150 0H150V600H-150Z" },
+    symbol: {
+      key: "etc-source-four-26",
+      path: "M-150 0H150V600H-150Z",
+      detailPath: "M-150 500H150",
+    },
     labels: [
       {
         field: "channel",

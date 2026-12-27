@@ -13,8 +13,11 @@
 // - Angles are degrees anticlockwise seen from above. A fixture at 0 points upstage.
 // - A plan has two layouts of the same positions and fixtures: "scaled", where everything is where
 //   it really is, and "schematic", where bars are spaced out to read clearly. `path` and `at` are
-//   the scaled places. A position or fixture moved in the schematic layout keeps that place in
-//   `schematic`; until then it's drawn there where it really is.
+//   the scaled places. A position moved in the schematic layout keeps its line there in
+//   `schematic`. A fixture on a position is drawn in the schematic layout as far along its
+//   position's schematic line, and as far to the side of it, as it really is on the real one, so
+//   its place isn't stored twice. A fixture keeps a `schematic` place of its own only when it's
+//   on no position, or has been moved by hand there. Without one, it's drawn where it really is.
 // - Every id is unique in its document. Things refer to each other by id, never by position in
 //   a list. The order of a list is the order it's drawn in, first at the back.
 import { z } from "zod";
@@ -166,6 +169,8 @@ export const fixtureTypeSchema = z.object({
      * point, and the fixture's front is towards +y.
      */
     path: z.string().max(20_000),
+    /** Lighter lines drawn inside the outline, such as a lens or a yoke, in the same frame. */
+    detailPath: z.string().max(20_000).default(""),
   }),
   /** The fields shown beside each fixture of this type, and where. */
   labels: z.array(labelSlotSchema).max(20).default([]),
@@ -185,7 +190,7 @@ export const fixtureSchema = z.object({
   /** Height above the stage floor, if it isn't its position's. */
   z: mm.nullable().default(null),
   rotation: degrees,
-  /** Its place in the schematic layout, if it's been moved there. */
+  /** Its own place in the schematic layout, in place of the one worked out from its position. */
   schematic: z
     .object({ at: pointSchema, rotation: degrees })
     .nullable()
@@ -332,6 +337,14 @@ export const pageSchema = z.object({
   scale: z.number().min(1).max(1000).default(50),
   /** The layout that's printed. A schematic plan is marked "not to scale". */
   layout: z.enum(LAYOUTS).default("scaled"),
+  /** The scale and centre for the schematic layout, if they aren't the scaled layout's. */
+  schematic: z
+    .object({
+      scale: z.number().min(1).max(1000),
+      centre: pointSchema,
+    })
+    .nullable()
+    .default(null),
   /** The point of the plan at the centre of the sheet. */
   centre: pointSchema.prefault({ x: 0, y: 0 }),
   /** Whether lengths are shown in metres or in feet and inches. They're stored in millimetres either way. */
