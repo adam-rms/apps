@@ -5,7 +5,8 @@ import { ALIASES } from "./aliases";
 import { BRANDED } from "./branded";
 import { drawSymbol, type Drawn } from "./draw";
 import { GENERIC } from "./generic";
-import type { LibraryFixture } from "./types";
+import { EQUIPMENT } from "./equipment";
+import { UNLIT_CATEGORIES, type LibraryFixture } from "./types";
 
 export * from "./types";
 export { searchLibrary } from "./search";
@@ -20,6 +21,7 @@ export {
 export const SYMBOL_LIBRARY: readonly LibraryFixture[] = [
   ...GENERIC,
   ...BRANDED,
+  ...EQUIPMENT,
 ].map((f) => ({
   ...f,
   aliases: ALIASES[f.key] ?? [],
@@ -65,18 +67,17 @@ export function fixtureTypeFromLibrary(
       path: symbol.path,
       detailPath: symbol.detailPath,
     },
-    labels:
-      fixture.category === "accessory"
-        ? []
-        : [
-            {
-              field: "channel",
-              offset: { x: symbol.label.x, y: symbol.label.y },
-              frame: "none",
-              sizePaperMm: 2.5,
-              bold: false,
-            },
-          ],
+    labels: UNLIT_CATEGORIES.includes(fixture.category)
+      ? []
+      : [
+          {
+            field: "channel",
+            offset: { x: symbol.label.x, y: symbol.label.y },
+            frame: "none",
+            sizePaperMm: 2.5,
+            bold: false,
+          },
+        ],
     assetTypeUuid: null,
   };
 }

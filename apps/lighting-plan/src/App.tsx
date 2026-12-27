@@ -24,6 +24,7 @@ import {
 import { newPlan } from "./model";
 import { Editor } from "./canvas/Editor";
 import { planFromVenuePlan } from "./adamrms";
+import { LIST_TIPS, Tip } from "./help";
 
 /**
  * The record's plans: a project's, or on a location the venue's own, such as its house rig. This
@@ -159,15 +160,20 @@ export default function App() {
         {canWrite && (
           <Group>
             {venuePlans.map((venuePlan) => (
-              <Button
+              <Tip
                 key={venuePlan.plan.id}
-                variant="default"
-                leftSection={<IconCopy size={16} />}
-                disabled={creating}
-                onClick={() => create(venuePlan)}
+                label={`Start from ${venuePlan.plan.name}`}
+                help={LIST_TIPS.startFrom}
               >
-                Start from {venuePlan.plan.name}
-              </Button>
+                <Button
+                  variant="default"
+                  leftSection={<IconCopy size={16} />}
+                  disabled={creating}
+                  onClick={() => create(venuePlan)}
+                >
+                  Start from {venuePlan.plan.name}
+                </Button>
+              </Tip>
             ))}
             <FileButton
               key={plans.length}
@@ -175,23 +181,27 @@ export default function App() {
               onChange={importPlan}
             >
               {(props) => (
-                <Button
-                  {...props}
-                  variant="default"
-                  leftSection={<IconUpload size={16} />}
-                  disabled={creating}
-                >
-                  Import plan
-                </Button>
+                <Tip label="Import plan" help={LIST_TIPS.import}>
+                  <Button
+                    {...props}
+                    variant="default"
+                    leftSection={<IconUpload size={16} />}
+                    disabled={creating}
+                  >
+                    Import plan
+                  </Button>
+                </Tip>
               )}
             </FileButton>
-            <Button
-              leftSection={<IconPlus size={16} />}
-              loading={creating}
-              onClick={() => create()}
-            >
-              New plan
-            </Button>
+            <Tip label="New plan" help={LIST_TIPS.new}>
+              <Button
+                leftSection={<IconPlus size={16} />}
+                loading={creating}
+                onClick={() => create()}
+              >
+                New plan
+              </Button>
+            </Tip>
           </Group>
         )}
       </Group>
@@ -199,7 +209,11 @@ export default function App() {
         <Text c="dimmed">
           {onLocation
             ? "No lighting plans yet. A plan saved here, such as the venue's house rig, can start the plan for any project at this location."
-            : "No lighting plans yet. A plan is saved with the project's files."}
+            : `No lighting plans yet. A plan shows what hangs where for this project, and makes its paperwork.${
+                canWrite
+                  ? " Choose New plan to draw one, or Import plan if you already have one as a .lxxplot file."
+                  : ""
+              }`}
         </Text>
       ) : (
         <Table>

@@ -13,7 +13,21 @@ export const SYMBOL_CATEGORIES = [
   "atmosphere",
   "other",
   "accessory",
+  "control",
+  "staging",
+  "sound",
+  "video",
+  "equipment",
 ] as const;
+/** Categories of things that aren't lights, so take no channel number. */
+export const UNLIT_CATEGORIES: readonly SymbolCategory[] = [
+  "accessory",
+  "control",
+  "staging",
+  "sound",
+  "video",
+  "equipment",
+];
 export type SymbolCategory = (typeof SYMBOL_CATEGORIES)[number];
 
 /**

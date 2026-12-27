@@ -1,0 +1,350 @@
+// Every word of help the editor shows: tooltips, the hints over the drawing, the shortcuts list
+// and the guide. It's kept here, apart from the editor, so it can be read and corrected in one
+// place. Describe only what the editor does today.
+//
+// In this text `**words**` are shown bold, for a button's name, and `` `K` `` is shown as a key.
+// Write keys as they are on Windows (`Ctrl`, `Alt`): they're shown as ⌘ and Option on a Mac.
+
+/** What each tool does, shown under its name in its tooltip. */
+export const TOOL_TIPS: Record<string, string> = {
+  select:
+    "Click something to select it, or drag a box round several. Drag what's selected to move it.",
+  pan: "Drag to move round the plan without changing it.",
+  position:
+    "Drag to draw something fixtures hang on, such as a bar, a boom or a truss.",
+  fixture:
+    "Click to place the fixture type chosen beside the tools. Near a position, it hangs on it.",
+  line: "Drag to draw a line, such as a wall or the edge of the stage.",
+  rectangle: "Drag to draw a rectangle, such as a rostrum or a flat.",
+  ellipse: "Drag to draw an ellipse or a circle.",
+  note: "Click where a note goes, then type it.",
+};
+
+/**
+ * What to do with the tool in hand, shown over the drawing. Each is one or two short sentences:
+ * the thing nobody would guess, not what the tooltip already says.
+ */
+export const TOOL_HINTS: Record<string, string> = {
+  select:
+    "Drag a box round things to select them, or hold `Shift` and click to add one. Scroll to move round the plan, and hold `Ctrl` while scrolling to zoom.",
+  pan: "Drag to move round the plan. Press `V` to go back to selecting.",
+  position:
+    "Drag from one end of the bar to the other. Hold `Shift` to keep it level or upright, and `Alt` to ignore the grid.",
+  fixture:
+    "Click near a position and the fixture jumps onto it and hangs there. Hold `Alt` to place it anywhere. Press `Esc` when you've finished.",
+  line: "Drag to draw. Hold `Shift` to keep the line level or upright, and `Alt` to ignore the grid.",
+  rectangle:
+    "Drag from one corner to the opposite one. Hold `Alt` to ignore the grid.",
+  ellipse:
+    "Drag from one corner of the space it fills to the opposite one. Hold `Alt` to ignore the grid.",
+  note: "Click where the note goes. To change a note later, double-click it.",
+  measure:
+    "Drag between two points on the picture that you know the distance between, such as the two sides of the proscenium.",
+};
+
+/** Hints for the select tool, by what's selected. */
+export const SELECTION_HINTS = {
+  fixture:
+    "Drag the round handle to turn the fixture in steps of 15°, or hold `Alt` to turn it freely. Drag it near a position to hang it there.",
+  position:
+    "Drag a square handle to move that end. Moving a position takes its fixtures with it.",
+  line: "Drag a square handle to move that end of the line.",
+  sized: "Drag a corner handle to resize it. The opposite corner stays put.",
+  note: "Double-click the note to change its text.",
+  backdrop:
+    "To make the picture true to scale, open **Details** and choose **Set scale from two points**.",
+  several:
+    "Drag to move them together, or use the arrow keys. Hold `Shift` while dragging to keep to a straight line. **Details** can align, space and group them.",
+  readOnly:
+    "You can look round this plan but not change it. Ask an administrator for access to change the project's files.",
+} as const;
+
+/** Shown in the middle of a plan with nothing on it. */
+export const EMPTY_PLAN = {
+  title: "Nothing on this plan yet",
+  steps: [
+    "Draw a position, such as a bar, with **Add position** (`B`).",
+    "Hang fixtures on it with **Add fixture** (`F`).",
+    "Or start with a picture of the ground plan: choose **Add backdrop**, then draw over it.",
+  ],
+  more: "**Help** has the rest.",
+};
+
+/** Tooltips for the toolbar's other buttons. `keys` are shown after the name. */
+export const BUTTON_TIPS = {
+  back: {
+    label: "Back to the list of plans",
+    help: "Saves the plan first.",
+  },
+  backdrop: {
+    label: "Add backdrop",
+    help: "A picture to draw over, such as the venue's ground plan. Set its scale from two points once it's on the plan.",
+  },
+  fixtureType: {
+    label: "Fixture type",
+    help: "What the next click places. Search by name or nickname, such as a maker or a model.",
+  },
+  layer: {
+    label: "Layer for new things",
+    help: "Whatever you draw or place next goes on this layer. Show, hide and lock layers in Details.",
+  },
+  layout: {
+    label: "Layout",
+    help: "To scale draws everything where it really is. Schematic lets you spread the same fixtures out so they're easier to read. Moving something in one doesn't move it in the other.",
+  },
+  undo: { label: "Undo", keys: ["Ctrl", "Z"] },
+  redo: { label: "Redo", keys: ["Ctrl", "Shift", "Z"] },
+  zoomOut: {
+    label: "Zoom out",
+    help: "Or hold Ctrl and scroll, or pinch.",
+  },
+  zoomIn: {
+    label: "Zoom in",
+    help: "Or hold Ctrl and scroll, or pinch.",
+  },
+  fit: { label: "Fit the sheet", help: "Shows the whole plan." },
+  saveState: {
+    label: "The plan saves itself",
+    help: "A moment after each change. If it says Not saved, someone else changed the plan while you had it open: go back to the list and open it again.",
+  },
+  sheet: {
+    label: "Sheet",
+    help: "Paper size, scale, the grid things snap to, and the title block.",
+  },
+  details: {
+    label: "Details",
+    help: "Everything about what's selected. With nothing selected, the plan's layers.",
+  },
+  paperwork: {
+    label: "Paperwork",
+    help: "Every fixture in a table to edit, reports such as the channel hookup, and checks on the patch.",
+  },
+  equipment: {
+    label: "Equipment",
+    help: "What the plan needs against what's in stock for the project's dates, and adds it to the project.",
+  },
+  pdf: {
+    label: "Export PDF",
+    help: "Downloads the plan as it's drawn, at the sheet's paper size and scale.",
+  },
+  help: {
+    label: "Help",
+    help: "The guide and every keyboard shortcut.",
+    keys: ["?"],
+  },
+} satisfies Record<string, { label: string; help?: string; keys?: string[] }>;
+
+/** Tooltips for the buttons on the list of plans. */
+export const LIST_TIPS = {
+  import:
+    "Opens a .lxxplot file as a new plan here. Its positions, fixtures and drawing come across.",
+  startFrom:
+    "Copies the venue's plan, such as its house rig, as a new plan on this project.",
+  new: "Starts an empty plan, saved with this record's files.",
+};
+
+export interface Shortcut {
+  /** Keys held together, or a few alternatives each as its own list. */
+  keys: string[][];
+  does: string;
+}
+
+/** Shortcuts other than the tools' own keys, which come from the toolbar. */
+export const SHORTCUTS: { title: string; items: Shortcut[] }[] = [
+  {
+    title: "Selecting",
+    items: [
+      { keys: [["Shift", "Click"]], does: "Add to the selection, or take out" },
+      {
+        keys: [["Shift", "Drag"]],
+        does: "Add a box of things to the selection",
+      },
+      { keys: [["Ctrl", "A"]], does: "Select everything" },
+      { keys: [["Esc"]], does: "Clear the selection and go back to Select" },
+    ],
+  },
+  {
+    title: "Moving and turning",
+    items: [
+      { keys: [["Arrow keys"]], does: "Move by one grid square" },
+      { keys: [["Shift", "Arrow keys"]], does: "Move by ten grid squares" },
+      { keys: [["Shift", "Drag"]], does: "Keep to a straight line" },
+      { keys: [["Alt", "Drag"]], does: "Ignore the grid and positions" },
+      { keys: [["["], ["]"]], does: "Turn by 15°" },
+      {
+        keys: [
+          ["Shift", "["],
+          ["Shift", "]"],
+        ],
+        does: "Turn by 1°",
+      },
+    ],
+  },
+  {
+    title: "Editing",
+    items: [
+      { keys: [["Ctrl", "Z"]], does: "Undo" },
+      {
+        keys: [
+          ["Ctrl", "Shift", "Z"],
+          ["Ctrl", "Y"],
+        ],
+        does: "Redo",
+      },
+      { keys: [["Ctrl", "C"]], does: "Copy" },
+      { keys: [["Ctrl", "X"]], does: "Cut" },
+      { keys: [["Ctrl", "V"]], does: "Paste" },
+      { keys: [["Ctrl", "D"]], does: "Duplicate" },
+      { keys: [["Delete"], ["Backspace"]], does: "Delete" },
+    ],
+  },
+  {
+    title: "Moving round the plan",
+    items: [
+      { keys: [["Scroll"]], does: "Move up and down" },
+      { keys: [["Shift", "Scroll"]], does: "Move left and right" },
+      { keys: [["Ctrl", "Scroll"]], does: "Zoom" },
+      { keys: [["Middle button", "Drag"]], does: "Move the view" },
+      { keys: [["Pinch"]], does: "Zoom, on a touchscreen or trackpad" },
+      { keys: [["?"]], does: "Open this help" },
+    ],
+  },
+];
+
+export interface GuideSection {
+  id: string;
+  title: string;
+  /** Paragraphs, or a list of steps. */
+  body: (string | string[])[];
+}
+
+export const GUIDE: GuideSection[] = [
+  {
+    id: "start",
+    title: "Start a plan",
+    body: [
+      "A plan is a drawing of what hangs where: the positions, the fixtures on them, and enough of the venue to make sense of it. It's saved with the project's files, and saves itself as you work.",
+      [
+        "Choose **Sheet** and set the paper size and scale, such as A1 at 1:25. Fill in the title block while you're there.",
+        "If you have a picture of the venue's ground plan, add it with **Add backdrop** and set its scale.",
+        "Draw the positions with **Add position** (`B`).",
+        "Hang fixtures on them with **Add fixture** (`F`).",
+        "Open **Paperwork** to number and patch them.",
+      ],
+      "The two dashed red lines are the centre line and the setting line. Everything is measured from where they cross: across is the distance towards stage left, and upstage is the distance away from the audience.",
+    ],
+  },
+  {
+    id: "positions",
+    title: "Positions",
+    body: [
+      "A position is anything fixtures hang on or stand on, such as a bar, a boom, a truss or the floor.",
+      "Choose **Add position** (`B`) and drag from one end to the other. Hold `Shift` to keep it level or upright. It gets the next free name, which you can change in **Details**.",
+      "Select a position to see a square handle at each end. Drag one to move that end. Drag the position itself, and its fixtures go with it.",
+      "**Details** shows how many fixtures are on the position and where its unit numbers start from.",
+    ],
+  },
+  {
+    id: "fixtures",
+    title: "Fixtures",
+    body: [
+      "Choose **Add fixture** (`F`). A box appears beside the tools to choose the fixture type. Type to search it by name or nickname, such as a maker or a model. Types already on the plan are listed first.",
+      "Click on the plan to place one. Each click places another, until you press `Esc`.",
+      "**Hanging on a position.** Place or drag a fixture close to a position and it jumps onto it. It now hangs there: it's listed under that position in the paperwork, and it moves when the position moves. Select the fixture and **Details** says which position it's on, or \"Not on a position\".",
+      "Hold `Alt` while you place or drag a fixture to put it exactly where the pointer is, on no position and off the grid.",
+      "**Turning.** Select one fixture and drag its round handle. It turns in steps of 15°, or freely with `Alt` held. `[` and `]` turn whatever is selected by 15°, or by 1° with `Shift`.",
+      "Channel, address, colour, purpose and the rest are in **Details** for the selected fixtures, and in the table in **Paperwork**.",
+    ],
+  },
+  {
+    id: "select",
+    title: "Select, move and arrange",
+    body: [
+      "With **Select** (`V`), click something to select it. Hold `Shift` and click to add another or take one out. Drag across an empty part of the plan to draw a box: everything wholly inside it is selected.",
+      "Drag what's selected to move it. It snaps to the grid, which you set under **Sheet**. Hold `Alt` to ignore the grid, and `Shift` to keep to a straight line. The arrow keys move by one grid square, or ten with `Shift`.",
+      "With several things selected, **Details** can align them, space them evenly, mirror them across the centre line, bring them to the front or send them to the back, and group them so they select together.",
+      "Copy, cut, paste and duplicate work as they do elsewhere. A copy lands a little way from the original.",
+    ],
+  },
+  {
+    id: "venue",
+    title: "Drawing the venue",
+    body: [
+      "**Draw line** (`L`), **Draw rectangle** (`R`) and **Draw ellipse** (`E`) draw the set and the building. Select a shape to change its line, fill and size in **Details**, or drag its handles.",
+      "**Add note** (`T`) puts text on the plan. Double-click a note to change it.",
+      "**A backdrop** is a picture to draw over, such as a ground plan from the venue. To make it true to scale:",
+      [
+        "Choose **Add backdrop** and pick a PNG, JPEG or WebP picture.",
+        "With the picture selected, open **Details** and choose **Set scale from two points**.",
+        "Drag between two points on the picture that you know the distance between, such as the two sides of the proscenium.",
+        "Enter that distance in millimetres. For example: 8000 for an opening 8 m wide.",
+      ],
+    ],
+  },
+  {
+    id: "layers",
+    title: "Layers",
+    body: [
+      "Layers keep the venue, the set and the rig apart. With nothing selected, **Details** lists them, drawn from the bottom of the list up.",
+      "Each layer can be hidden, locked so nothing on it can be selected, left off the printed plan, or drawn in grey. Grey suits a venue drawing that sits behind the rig.",
+      "New things go on the layer chosen in the toolbar. To move something to another layer, select it and change **Layer** in **Details**.",
+    ],
+  },
+  {
+    id: "layouts",
+    title: "To scale and schematic",
+    body: [
+      "Every plan has two layouts of the same fixtures. **To scale** draws each thing where it really is. **Schematic** lets you straighten and spread things out so the plan is easier to read, such as booms laid flat beside the stage.",
+      "Moving something in the schematic layout changes only where it's drawn there. Nothing moves in the real world, and the paperwork stays the same.",
+      "Shapes, notes and backdrops have a **Shown in** setting, so a venue drawing can appear in one layout and not the other.",
+    ],
+  },
+  {
+    id: "view",
+    title: "Moving round the plan",
+    body: [
+      "Scroll to move up and down, and hold `Shift` to move sideways. Hold `Ctrl` and scroll to zoom in on the pointer. On a trackpad, pinch to zoom.",
+      "With a mouse, hold the middle button and drag. Or choose **Move the view** (`H`) and drag.",
+      "On a touchscreen, drag an empty part of the plan with one finger to move, and pinch with two to zoom.",
+      "**Fit the sheet** brings the whole plan back into view.",
+    ],
+  },
+  {
+    id: "paperwork",
+    title: "Paperwork",
+    body: [
+      "**Paperwork** opens below the drawing. Selecting a fixture in one selects it in the other.",
+      "**Fixtures** is a table of every fixture. Type in a cell to change it. Select several rows to change them together: **Set a field** gives them all the same value, such as a colour, and **Fill in sequence** numbers them in order, such as channels 1, 2, 3 along a bar. **Renumber units** numbers the fixtures along each position. **Columns** chooses what's shown and adds columns of your own.",
+      "**Reports** makes the lists a show needs from the same information, such as the channel hookup, instrument schedule and colour cut list. Download each as a PDF or CSV. **New custom report** builds one with your own columns, grouping and order.",
+      "**Checks** lists numbering and patch problems, such as addresses that overlap or a channel on two fixtures. **Show fixtures** takes you to them.",
+    ],
+  },
+  {
+    id: "equipment",
+    title: "Equipment",
+    body: [
+      "**Equipment** compares what the plan uses with what the organisation has in stock.",
+      "Link each fixture type to an asset type. On a project, the list then shows how many are free for the project's dates, and marks where the plan needs more than there are.",
+      "**Add to project** adds the plan's equipment to the project, after showing you what will be added.",
+      "Assets with open maintenance jobs are listed underneath, so a faulty fixture doesn't reach the rig.",
+    ],
+  },
+  {
+    id: "saving",
+    title: "Saving, undo and printing",
+    body: [
+      "The plan saves itself a moment after each change. The toolbar says **Saved** when it's safe.",
+      "If someone else changes the same plan while you have it open, it says **Not saved** and your later changes aren't kept. Go back to the list and open the plan again.",
+      "**Undo** (`Ctrl` `Z`) steps back through your changes since you opened the plan.",
+      "**Export PDF** downloads the plan at the sheet's paper size and scale, with its title block and key. Layers set to be left off the printed plan aren't included.",
+    ],
+  },
+  {
+    id: "venue-plans",
+    title: "Venue plans and importing",
+    body: [
+      "A plan saved on a location belongs to the venue, such as its house rig. On a project at that location, **Start from** copies it as the project's own plan, so the bars and house fixtures are already there.",
+      "**Import plan** on the list of plans opens a .lxxplot file as a new plan. Its positions, fixtures, shapes and pictures come across. If anything couldn't be brought in, a message says what.",
+    ],
+  },
+];

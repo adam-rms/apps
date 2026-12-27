@@ -24,7 +24,7 @@ import type {
 import { add, angleOf, distance, rotate } from "./geometry";
 import { gelColour, isDark } from "./gels";
 import { placeOf } from "./labels";
-import { formatHeight, type Units } from "./units";
+import { positionNameText, type Units } from "./units";
 import {
   fixturePlace,
   positionPath,
@@ -170,9 +170,7 @@ const PositionView = memo(function PositionView({
         bold
         colour={colour}
       >
-        {position.z === null
-          ? position.name
-          : `${position.name} (${formatHeight(position.z, look.units)})`}
+        {positionNameText(position, look.units)}
       </PlanText>,
     );
   };

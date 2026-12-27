@@ -45,6 +45,7 @@
         ],
         "storage": {
           "app": "read-write",
+          "member": "read-write",
           "files": "read-write",
           "venueFiles": "read"
         }
@@ -62,6 +63,7 @@
         ],
         "storage": {
           "app": "read-write",
+          "member": "read-write",
           "files": "read-write"
         }
       }
