@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Select } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
-import { searchAssets, type AssetOption } from "./calls";
+import { loadAssetIds, searchAssets, type AssetOption } from "./calls";
 
 /**
  * Chooses the one asset a fixture is, from its fixture type's asset type, by asset ID. Faults are
@@ -23,13 +23,28 @@ export function AssetSelect({
   const [debounced] = useDebouncedValue(search, 250);
   const [found, setFound] = useState<AssetOption[]>([]);
   const [failed, setFailed] = useState(false);
+  /** The chosen asset's ID, looked up when it isn't among those found. */
+  const [chosenId, setChosenId] = useState<string | null>(null);
   const chosen = found.find((asset) => asset.uuid === value);
+
+  useEffect(() => {
+    setChosenId(null);
+    if (!value) return;
+    let current = true;
+    loadAssetIds([value]).then(
+      (ids) => current && setChosenId(ids.get(value) ?? null),
+      () => undefined,
+    );
+    return () => {
+      current = false;
+    };
+  }, [value]);
 
   useEffect(() => {
     let current = true;
     searchAssets(
       assetTypeUuid,
-      debounced === chosen?.primaryID ? "" : debounced,
+      debounced === (chosen?.primaryID ?? chosenId) ? "" : debounced,
     ).then(
       (assets) => {
         if (current) {
@@ -49,11 +64,13 @@ export function AssetSelect({
     label: asset.primaryID,
   }));
   // Chosen, but not among the first 50: keep it chosen.
-  if (value && !chosen) data.unshift({ value, label: "Chosen asset" });
+  if (value && !chosen)
+    data.unshift({ value, label: chosenId ?? "Asset not found" });
 
   return (
     <Select
-      aria-label="Asset"
+      label="Asset"
+      size="xs"
       placeholder="Search by asset ID…"
       searchable
       clearable

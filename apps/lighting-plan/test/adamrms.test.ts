@@ -22,6 +22,7 @@ vi.mock("../src/bridge", () => ({
 
 import {
   addEquipmentToProject,
+  loadAssetIds,
   loadFaults,
   loadPlanStock,
 } from "../src/adamrms/calls";
@@ -372,6 +373,19 @@ describe("faults", () => {
       { state: "OPEN", limit: 100, cursor: "next" },
     ]);
     expect([...faults.keys()]).toEqual(["2"]);
+  });
+
+  it("looks up assets' IDs, archived ones too", async () => {
+    bridge.call.mockResolvedValue({
+      assets: [{ uuid: "asset-1", primaryID: "LX-0001" }],
+    });
+    const ids = await loadAssetIds(["asset-1", "asset-gone"]);
+    expect(bridge.call).toHaveBeenCalledWith("assets.list", {
+      uuids: ["asset-1", "asset-gone"],
+      limit: 100,
+      includeArchived: true,
+    });
+    expect([...ids]).toEqual([["asset-1", "LX-0001"]]);
   });
 
   it("asks nothing when no fixture names its asset", async () => {

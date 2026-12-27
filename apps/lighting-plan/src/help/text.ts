@@ -326,7 +326,8 @@ export const GUIDE: GuideSection[] = [
       "**Equipment** compares what the plan uses with what the organisation has in stock.",
       "Link each fixture type to an asset type. On a project, the list then shows how many are free for the project's dates, and marks where the plan needs more than there are.",
       "**Add to project** adds the plan's equipment to the project, after showing you what will be added.",
-      "Assets with open maintenance jobs are listed underneath, so a faulty fixture doesn't reach the rig.",
+      "To say which asset a fixture is, select it and choose its **Asset** under **Stock** in the details. A fixture whose asset has an open maintenance job is then marked on the drawing: red if the job stops the asset going out, yellow if not. The jobs are listed in the fixture's details and in **Equipment**, so a faulty fixture doesn't reach the rig.",
+      "Turn on **Venue's own** for a fixture that's part of the venue's rig. It's left out of the equipment the project needs. A plan started from a venue's plan has it on for every fixture that came with it.",
     ],
   },
   {

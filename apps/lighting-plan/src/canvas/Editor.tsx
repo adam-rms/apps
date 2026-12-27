@@ -50,7 +50,7 @@ import {
   type PlanDocument,
   type Point,
 } from "../model";
-import { EquipmentPanel } from "../adamrms";
+import { EquipmentPanel, useFaults } from "../adamrms";
 import {
   BUTTON_TIPS,
   CanvasHint,
@@ -189,6 +189,7 @@ export function Editor({
   const [details, setDetails] = useState(() => window.innerWidth >= 900);
   const [equipment, setEquipment] = useState(false);
   const help = useHelp();
+  const faults = useFaults(plan);
   const zoom = useRef<((factor: number) => void) | null>(null);
   const clip = useRef<Clip | null>(null);
 
@@ -969,6 +970,7 @@ export function Editor({
             }}
             images={images}
             readOnly={readOnly}
+            faults={faults}
             fitKey={fitKey}
             zoomRef={zoom}
           />
@@ -999,6 +1001,7 @@ export function Editor({
             layerId={layerId}
             onLayer={setLayerId}
             readOnly={readOnly}
+            faults={faults}
           />
         )}
       </Box>
