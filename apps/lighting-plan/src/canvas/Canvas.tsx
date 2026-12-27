@@ -54,7 +54,7 @@ import {
   type Layout,
 } from "./layout";
 import { FONT, PlanDrawing, SELECTED, labelText } from "./PlanDrawing";
-import { itemPoints } from "./arrange";
+import { anchorNear, dimensionEnds, itemPoints } from "./arrange";
 import { Sheet } from "./Sheet";
 
 export type Tool =
@@ -66,6 +66,7 @@ export type Tool =
   | "rectangle"
   | "ellipse"
   | "note"
+  | "dimension"
   | "measure";
 
 export interface View {
@@ -511,7 +512,16 @@ export function Canvas({
         return;
       }
       case "point":
-        setPreview(movePoint(plan, drag.id, drag.index, snap(at, e), layout));
+        setPreview(
+          movePoint(
+            plan,
+            drag.id,
+            drag.index,
+            snap(at, e),
+            layout,
+            e.altKey ? 0 : SNAP_PX / view.k,
+          ),
+        );
         return;
       case "resize":
         setPreview(resizeShape(plan, drag.id, drag.fixed, snap(at, e)));
@@ -596,7 +606,15 @@ export function Canvas({
             onMeasure?.(ended.start, ended.current);
           break;
         }
-        const made = drawn(plan, tool, ended.start, ended.current, layerId);
+        const made = drawn(
+          plan,
+          tool,
+          ended.start,
+          ended.current,
+          layerId,
+          layout,
+          SNAP_PX / view.k,
+        );
         if (made) {
           onChange(made.plan, made.label);
           onSelect([made.id]);
@@ -630,9 +648,17 @@ export function Canvas({
       (s) =>
         s.id === single && (s.kind === "rectangle" || s.kind === "ellipse"),
     );
+  const measured =
+    single &&
+    shown.shapes.find((s) => s.id === single && s.kind === "dimension");
+  const measuredEnds =
+    measured && measured.kind === "dimension"
+      ? dimensionEnds(shown, measured, layout)
+      : null;
   const handlePoints =
     (position && positionPath(position, layout)) ||
     (line && line.kind === "polyline" && line.points) ||
+    (measuredEnds && [measuredEnds.from, measuredEnds.to]) ||
     [];
   const fixtureDrawn =
     fixture && fixturePlace(fixture, layout, positionsById(shown));
@@ -982,8 +1008,25 @@ function movePoint(
   index: number,
   to: Point,
   layout: Layout,
+  tolerance = 0,
 ): PlanDocument {
   const replace = (path: Point[]) => path.map((p, i) => (i === index ? to : p));
+  const measured = plan.shapes.find(
+    (shape) => shape.id === id && shape.kind === "dimension",
+  );
+  if (measured) {
+    const anchor = anchorNear(plan, to, layout, tolerance, id);
+    const end =
+      index === 0
+        ? { from: anchor?.at ?? to, fromRef: anchor?.ref ?? null }
+        : { to: anchor?.at ?? to, toRef: anchor?.ref ?? null };
+    return {
+      ...plan,
+      shapes: plan.shapes.map((shape) =>
+        shape === measured ? { ...shape, ...end } : shape,
+      ),
+    };
+  }
   return {
     ...plan,
     positions: plan.positions.map((position) => {
@@ -1042,9 +1085,36 @@ function drawn(
   a: Point,
   b: Point,
   layerId: string,
+  layout: Layout,
+  tolerance: number,
 ): { plan: PlanDocument; id: string; label: string } | null {
   if (a.x === b.x && a.y === b.y) return null;
   const id = uid();
+  if (tool === "dimension") {
+    // An end dropped on something is fixed to it, and follows it from then on.
+    const from = anchorNear(plan, a, layout, tolerance);
+    const to = anchorNear(plan, b, layout, tolerance);
+    return {
+      id,
+      label: "Add dimension",
+      plan: {
+        ...plan,
+        shapes: [
+          ...plan.shapes,
+          shapeSchema.parse({
+            id,
+            layerId,
+            kind: "dimension",
+            from: from?.at ?? a,
+            to: to?.at ?? b,
+            fromRef: from?.ref ?? null,
+            toRef: to?.ref ?? null,
+            stroke: { widthPaperMm: 0.18 },
+          }),
+        ],
+      },
+    };
+  }
   if (tool === "position")
     return {
       id,

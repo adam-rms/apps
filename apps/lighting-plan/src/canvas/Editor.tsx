@@ -39,6 +39,7 @@ import {
   IconRectangle,
   IconSettings,
   IconLayoutSidebarRight,
+  IconRulerMeasure,
   IconTable,
   IconTypography,
   IconZoomIn,
@@ -105,6 +106,12 @@ const TOOLS: {
   { tool: "rectangle", label: "Draw rectangle", key: "R", icon: IconRectangle },
   { tool: "ellipse", label: "Draw ellipse", key: "E", icon: IconCircle },
   { tool: "note", label: "Add note", key: "T", icon: IconTypography },
+  {
+    tool: "dimension",
+    label: "Add dimension",
+    key: "D",
+    icon: IconRulerMeasure,
+  },
 ];
 
 /** Sheets by their short and long sides, in millimetres. */

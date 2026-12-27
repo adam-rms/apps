@@ -12,6 +12,8 @@ import {
 } from "../src/canvas/edit";
 import {
   alignItems,
+  anchorNear,
+  dimensionEnds,
   distributeItems,
   groupItems,
   mirrorItems,
@@ -68,7 +70,7 @@ import { gelColour, isDark } from "../src/canvas/gels";
 import { pathBounds } from "../src/canvas/geometry";
 import { placeLabel, placeOf, symbolReach } from "../src/canvas/labels";
 import { formatHeight, formatLength, parseLength } from "../src/canvas/units";
-import { fixtureTypeSchema } from "../src/model";
+import { fixtureTypeSchema, shapeSchema } from "../src/model";
 
 describe("geometry", () => {
   const bent = [
@@ -468,5 +470,63 @@ describe("gel colours", () => {
     expect(isDark(gelColour("L181")!)).toBe(true);
     expect(isDark(gelColour("L201")!)).toBe(false);
     expect(isDark("#ffffff")).toBe(false);
+  });
+});
+
+describe("dimensions", () => {
+  it("fixes an end to the nearest point of a thing, and follows it", () => {
+    const plan = rig();
+    const [a, b] = plan.fixtures;
+    const near = anchorNear(
+      plan,
+      { x: a.at.x + 30, y: a.at.y - 20 },
+      "scaled",
+      100,
+    );
+    expect(near).toEqual({ ref: { id: a.id, point: 0 }, at: a.at });
+    expect(
+      anchorNear(plan, { x: a.at.x + 300, y: a.at.y }, "scaled", 100)?.ref.id,
+    ).not.toBe(a.id);
+
+    const dimension = shapeSchema.parse({
+      id: "d",
+      layerId: plan.layers[0].id,
+      kind: "dimension",
+      from: a.at,
+      to: { x: 9, y: 9 },
+      fromRef: near!.ref,
+      toRef: { id: b.id, point: 0 },
+    });
+    if (dimension.kind !== "dimension") throw new Error("not a dimension");
+    const moved = moveItems(
+      { ...plan, shapes: [dimension] },
+      [b.id],
+      { x: 500, y: 0 },
+      "scaled",
+      60,
+    );
+    const ends = dimensionEnds(moved, dimension, "scaled");
+    expect(ends.from).toEqual(a.at);
+    expect(ends.to.x).toBeCloseTo(b.at.x + 500);
+    // Moving the dimension itself leaves fixed ends where they are.
+    const dragged = moveItems(moved, ["d"], { x: 100, y: 100 }, "scaled", 60);
+    expect(dragged.shapes[0]).toMatchObject({ from: a.at, to: { x: 9, y: 9 } });
+  });
+
+  it("falls back to where an end was when its thing has gone", () => {
+    const plan = rig();
+    const dimension = shapeSchema.parse({
+      id: "d",
+      layerId: plan.layers[0].id,
+      kind: "dimension",
+      from: { x: 1, y: 2 },
+      to: { x: 3, y: 4 },
+      fromRef: { id: "gone", point: 0 },
+    });
+    if (dimension.kind !== "dimension") throw new Error("not a dimension");
+    expect(dimensionEnds(plan, dimension, "scaled")).toEqual({
+      from: { x: 1, y: 2 },
+      to: { x: 3, y: 4 },
+    });
   });
 });

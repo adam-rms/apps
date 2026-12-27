@@ -96,6 +96,8 @@ export const positionSchema = z.object({
   stroke: strokeSchema.prefault({}),
   /** Which end of its path its name is written at. */
   nameShown: z.enum(["none", "start", "end", "both"]).default("start"),
+  /** Marks drawn along it this far apart, measured from the centre line, or none. */
+  rulerEveryMm: z.number().min(10).max(100_000).nullable().default(null),
   /** Which end of its path unit numbers count from. */
   numberedFrom: z.enum(["start", "end"]).default("start"),
   safeWorkingLoadKg: z.number().min(0).nullable().default(null),
@@ -172,6 +174,11 @@ export const fixtureTypeSchema = z.object({
     /** Lighter lines drawn inside the outline, such as a lens or a yoke, in the same frame. */
     detailPath: z.string().max(20_000).default(""),
   }),
+  /**
+   * How many separately controlled cells it has, side by side: 4 for a four-circuit batten.
+   * Each has its own channel, address and colour.
+   */
+  cells: z.number().int().min(1).max(64).default(1),
   /** The fields shown beside each fixture of this type, and where. */
   labels: z.array(labelSlotSchema).max(20).default([]),
   /** The AdamRMS asset type this is, if any: what availability and project lines are worked out from. */
@@ -179,6 +186,16 @@ export const fixtureTypeSchema = z.object({
 });
 
 /** One fixture on the plan. */
+/** One cell of a fixture with several, such as one circuit of a batten. */
+export const cellSchema = z.object({
+  channel: z.string().max(20).default(""),
+  dimmer: z.string().max(20).default(""),
+  circuit: z.string().max(20).default(""),
+  universe: z.number().int().min(1).max(32_768).nullable().default(null),
+  address: z.number().int().min(1).max(512).nullable().default(null),
+  colour: z.string().max(100).default(""),
+});
+
 export const fixtureSchema = z.object({
   id,
   layerId: id,
@@ -219,6 +236,12 @@ export const fixtureSchema = z.object({
   labelOffsets: z
     .partialRecord(z.enum(FIXTURE_FIELDS), pointSchema)
     .default({}),
+
+  /**
+   * For a fixture whose type has several cells, such as a batten with four circuits: the
+   * paperwork of its second cell onwards, in order. The fields below are its first cell's.
+   */
+  otherCells: z.array(cellSchema).max(63).default([]),
 
   // Paperwork. Text, as people write "12a" and "(45)", but for the DMX address, which is checked.
   unit: z.string().max(20).default(""),
@@ -291,6 +314,29 @@ export const shapeSchema = z.discriminatedUnion("kind", [
     radiusXMm: z.number().min(0),
     radiusYMm: z.number().min(0),
     rotation: degrees,
+  }),
+  z.object({
+    ...drawn,
+    kind: z.literal("dimension"),
+    /** The two points measured between. */
+    from: pointSchema,
+    to: pointSchema,
+    /**
+     * The thing each end is fixed to, if any: a fixture, a position or a shape, and which of its
+     * points. The end follows that thing when it moves, and `from` or `to` is where it last was.
+     */
+    fromRef: z
+      // `id` names a fixture, a position or another shape on this plan.
+      .object({ id, point: z.number().int().min(0).max(5000) })
+      .nullable()
+      .default(null),
+    toRef: z
+      .object({ id, point: z.number().int().min(0).max(5000) })
+      .nullable()
+      .default(null),
+    /** How far the dimension line sits from the two points, to the left of from-to. */
+    offsetMm: mm.default(0),
+    sizePaperMm: z.number().min(0.5).max(50).default(2.5),
   }),
   z.object({
     ...drawn,
@@ -405,6 +451,15 @@ export const planDocumentSchema = z.object({
   shapes: z.array(shapeSchema).max(20_000).default([]),
   notes: z.array(noteSchema).max(5000).default([]),
   backdrops: z.array(backdropSchema).max(50).default([]),
+  /**
+   * Further sheets, after the first, which is `page`. Each is another view of the same plan,
+   * with its own paper, scale, centre and layout: a detail of front of house, or the schematic
+   * layout beside the scaled one.
+   */
+  sheets: z
+    .array(z.object({ id, name: z.string().max(100), page: pageSchema }))
+    .max(20)
+    .default([]),
 });
 
 export type Point = z.infer<typeof pointSchema>;
@@ -415,6 +470,7 @@ export type FixtureField = (typeof FIXTURE_FIELDS)[number];
 export type LabelSlot = z.infer<typeof labelSlotSchema>;
 export type FixtureType = z.infer<typeof fixtureTypeSchema>;
 export type Fixture = z.infer<typeof fixtureSchema>;
+export type Cell = z.infer<typeof cellSchema>;
 export type Shape = z.infer<typeof shapeSchema>;
 export type Note = z.infer<typeof noteSchema>;
 export type Backdrop = z.infer<typeof backdropSchema>;

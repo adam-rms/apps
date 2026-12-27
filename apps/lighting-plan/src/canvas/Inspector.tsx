@@ -1185,6 +1185,15 @@ function PositionFields({
           )
         }
       />
+      <LengthField
+        label="Ruler marks every"
+        units={plan.page.units}
+        min={10}
+        max={100000}
+        value={position.rulerEveryMm}
+        disabled={readOnly}
+        onCommit={(rulerEveryMm) => set({ rulerEveryMm }, "Set ruler")}
+      />
       <Select
         label="Units numbered from"
         size="xs"
@@ -1406,6 +1415,48 @@ function ShapeFields({
             )
           }
         />
+      )}
+      {one?.kind === "dimension" && (
+        <>
+          <Group grow gap="xs">
+            <LengthField
+              label="Line set off by"
+              units={plan.page.units}
+              value={one.offsetMm}
+              disabled={readOnly}
+              onCommit={(offsetMm) =>
+                patch(
+                  (s) =>
+                    s.kind === "dimension"
+                      ? { ...s, offsetMm: offsetMm ?? 0 }
+                      : s,
+                  "Set off dimension",
+                )
+              }
+            />
+            <NumberField
+              label="Text size on paper"
+              suffix=" mm"
+              min={0.5}
+              max={50}
+              step={0.5}
+              value={one.sizePaperMm}
+              disabled={readOnly}
+              onCommit={(sizePaperMm) =>
+                sizePaperMm !== null &&
+                patch(
+                  (s) => (s.kind === "dimension" ? { ...s, sizePaperMm } : s),
+                  "Set text size",
+                )
+              }
+            />
+          </Group>
+          <Text size="xs" c="dimmed">
+            {one.fromRef || one.toRef
+              ? "An end fixed to something follows it. Drag an end away to free it."
+              : "Drag an end onto a fixture, the end of a position or a corner to fix it there."}
+          </Text>
+        </>
       )}
       {one?.kind === "polyline" && (
         <>

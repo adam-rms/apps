@@ -96,6 +96,13 @@ function moveShape(shape: Shape, delta: Point): Shape {
     case "rectangle":
     case "ellipse":
       return { ...shape, at: add(shape.at, delta) };
+    case "dimension":
+      // An end fixed to something stays with it.
+      return {
+        ...shape,
+        from: shape.fromRef ? shape.from : add(shape.from, delta),
+        to: shape.toRef ? shape.to : add(shape.to, delta),
+      };
     case "path":
       return { ...shape, d: movePathData(shape.d, delta) };
   }
