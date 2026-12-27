@@ -1282,10 +1282,7 @@ export function Editor({
           </Button>
         </Tip>
         {appStorage !== "none" && (
-          <Tip
-            label="Your symbols"
-            help="Symbols your organisation has made, shared by all its plans. Import one from an SVG file, or change one's size and name."
-          >
+          <Tip {...BUTTON_TIPS.symbols}>
             <Button
               variant="default"
               leftSection={<IconIcons size={16} />}

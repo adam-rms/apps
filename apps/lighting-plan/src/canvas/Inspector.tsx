@@ -63,6 +63,7 @@ import { FIELD_NAMES, PLACES, placeLabel, placeOf, type Place } from "./labels";
 import { formatLength, parseLength, type Units } from "./units";
 import { renumberUnits } from "../paperwork/edits";
 import { FIXTURE_FIELDS } from "../model";
+import { BUTTON_TIPS, Tip } from "../help";
 import { fixturePlace, positionsById, sheet, type Layout } from "./layout";
 import { FixtureStock } from "../adamrms/FixtureStock";
 import type { Fault } from "../adamrms/faults";
@@ -586,11 +587,7 @@ function Selected(props: InspectorProps) {
               Ungroup
             </Button>
             {onSaveAsSymbol && (
-              <Tooltip
-                label="Makes a symbol from the lines, rectangles and ellipses selected, for every plan in the organisation. Draw it at full size, with its front upstage."
-                multiline
-                maw={260}
-              >
+              <Tip {...BUTTON_TIPS.saveAsSymbol}>
                 <Button
                   size="compact-xs"
                   variant="default"
@@ -598,7 +595,7 @@ function Selected(props: InspectorProps) {
                 >
                   Save as symbol
                 </Button>
-              </Tooltip>
+              </Tip>
             )}
           </Group>
           <Select

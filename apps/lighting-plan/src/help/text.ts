@@ -129,6 +129,14 @@ export const BUTTON_TIPS = {
     label: "Equipment",
     help: "What the plan needs against what's in stock for the project's dates, and adds it to the project.",
   },
+  symbols: {
+    label: "Your symbols",
+    help: "Symbols your organisation has made, shared by all its plans. Import one from an SVG file, or change one's name, size and hanging point.",
+  },
+  saveAsSymbol: {
+    label: "Save as symbol",
+    help: "Makes a symbol from the lines, rectangles and ellipses selected, for every plan in the organisation. Draw it at full size, with its front upstage.",
+  },
   pdf: {
     label: "Export PDF",
     help: "Downloads the plan as it's drawn, at the sheet's paper size and scale. The arrow beside it prints a large sheet across A4 or A3 pages, fits it to one page, or exports every sheet in one file.",
@@ -276,6 +284,22 @@ export const GUIDE: GuideSection[] = [
     ],
   },
   {
+    id: "symbols",
+    title: "Your own symbols",
+    body: [
+      "If the library doesn't have something you own, add a symbol for it. Your symbols are shared by every plan in the organisation, and appear in the fixture picker under **Your symbols**.",
+      "**From a file.** Choose **Symbols**, then import an SVG file. Only its shapes are kept. Text, pictures, colours and links are left out, and a message says how many things were skipped.",
+      "**By drawing one.**",
+      [
+        "Draw it on a plan with the line, rectangle and ellipse tools, at full size, with its front pointing upstage.",
+        "Select the shapes.",
+        "Choose **Save as symbol** in **Details**, beside **Group**.",
+      ],
+      "Either way, a form asks for its name, the other names people call it so search finds it, its real width, and where its hanging point is from the left and from the back. Choose its kind too: lights get a channel number, and staging, sound, video and equipment don't. Power, weight and an asset type are optional.",
+      "A plan keeps its own copy of each symbol it uses. Deleting a symbol never changes plans that already use it. After editing a symbol, choose it again in the fixture picker to update that plan.",
+    ],
+  },
+  {
     id: "labels",
     title: "Labels and colour",
     body: [
@@ -360,7 +384,7 @@ export const GUIDE: GuideSection[] = [
       "**Fixtures** is a table of every fixture. Type in a cell to change it. Select several rows to change them together: **Set a field** gives them all the same value, such as a colour, and **Fill in sequence** numbers them in order, such as channels 1, 2, 3 along a bar. **Renumber units** numbers the fixtures along each position. **Columns** chooses what's shown and adds columns of your own.",
       "**Reports** makes the lists a show needs from the same information, such as the channel hookup, instrument schedule and colour cut list. Download each as a PDF or CSV. **New custom report** builds one with your own columns, grouping and order.",
       "**Checks** lists numbering and patch problems, such as addresses that overlap or a channel on two fixtures. **Show fixtures** takes you to them.",
-      "**Checks** also warns about the drawing. **Smallest spacing between fixtures** flags fixtures on one position that hang closer together than you allow, such as 450 mm. At 0, only fixtures that overlap at their real size are flagged. **Smallest text** flags text too small to read once printed.",
+      "**Checks** also warns about the drawing. **Smallest spacing between fixtures** flags fixtures on one position that hang closer together than you allow, such as 450 mm. At 0, only fixtures that overlap at their real size are flagged. Those fixtures also get an amber ring on the drawing in the To scale layout, which is only on screen, never on the PDF. **Smallest text** flags text too small to read once printed.",
     ],
   },
   {
