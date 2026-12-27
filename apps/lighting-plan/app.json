@@ -2,7 +2,7 @@
   "key": "lighting-plan",
   "name": "Lighting plan",
   "description": "Draws a lighting plan on each project: the bars, the fixtures on them and the venue's set, to scale. A location keeps its venue's plan, such as its house rig, for each project there to start from.",
-  "code": "src/handlers.js",
+  "code": "build/handlers.js",
   "pages": "dist",
   "manifest": {
     "permissions": [
@@ -65,6 +65,483 @@
           "app": "read-write",
           "member": "read-write",
           "files": "read-write"
+        }
+      }
+    ],
+    "provides": [
+      {
+        "name": "guide",
+        "summary": "Explains how to read and draw lighting plans with these functions",
+        "description": "Read this before using the other lighting plan functions. It explains the coordinates (millimetres, from the centre line and setting line), how to work, how to choose fixtures in a step, and what makes a good rig. With a topic it gives more: `steps` lists every edit step, a step's name such as `add-fixtures` gives every field it takes, `example` is a small rig from start to finish, and `columns` lists the fixture columns and the reports.",
+        "kind": "read",
+        "permission": "ORGANISATION_FILES.VIEW",
+        "handler": "planGuide",
+        "input": {
+          "type": "object",
+          "properties": {
+            "topic": {
+              "type": "string",
+              "description": "Left out for the overview. Or: steps, example, columns, or the name of a step such as add-fixtures"
+            }
+          }
+        }
+      },
+      {
+        "name": "list",
+        "summary": "Lists the lighting plans on a project or location",
+        "description": "Gives each plan's id, name and version. A project's plan is the show's. A location's plans are its venue's, such as its house rig.",
+        "kind": "read",
+        "permission": "ORGANISATION_FILES.VIEW",
+        "handler": "planList",
+        "files": "read",
+        "input": {
+          "type": "object",
+          "properties": {
+            "record": {
+              "type": "string",
+              "enum": [
+                "project",
+                "location"
+              ],
+              "description": "What the plan belongs to: a project (a show's plan) or a location (a venue's plan, such as its house rig)"
+            },
+            "uuid": {
+              "type": "string",
+              "description": "The UUID of that project or location"
+            }
+          },
+          "required": [
+            "record",
+            "uuid"
+          ]
+        }
+      },
+      {
+        "name": "read",
+        "summary": "Describes a lighting plan: its positions, fixture types, layers and sheet",
+        "description": "Gives the plan's version, title block, sheet, layers, fixture types, counts, and every position with where it runs, its height and how many fixtures hang on it. Ask for more with `include`. For questions about fixtures, the fixtures function is better. Call the guide function first: it explains the coordinates and how to work.",
+        "kind": "read",
+        "permission": "ORGANISATION_FILES.VIEW",
+        "handler": "planRead",
+        "files": "read",
+        "input": {
+          "type": "object",
+          "properties": {
+            "record": {
+              "type": "string",
+              "enum": [
+                "project",
+                "location"
+              ],
+              "description": "What the plan belongs to: a project (a show's plan) or a location (a venue's plan, such as its house rig)"
+            },
+            "uuid": {
+              "type": "string",
+              "description": "The UUID of that project or location"
+            },
+            "plan": {
+              "type": "string",
+              "description": "The plan's id, as the list and create functions give it"
+            },
+            "include": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "fixtures",
+                  "shapes",
+                  "notes",
+                  "document"
+                ]
+              },
+              "description": "More to return: every fixture, the drawn shapes, the notes, or the whole plan document as it's saved (large)"
+            }
+          },
+          "required": [
+            "record",
+            "uuid",
+            "plan"
+          ]
+        }
+      },
+      {
+        "name": "fixtures",
+        "summary": "Lists, filters or counts the fixtures on a lighting plan",
+        "description": "Answers questions about a rig, such as which channels have no colour ({ \"fixtures\": { \"where\": [{ \"field\": \"colour\", \"is\": \"empty\" }] } }), what hangs on LX 2, or how many of each type there are ({ \"countBy\": \"type\" }). Each fixture comes with its id, where it is in millimetres, and the columns asked for. The guide function's `columns` topic lists the columns.",
+        "kind": "read",
+        "permission": "ORGANISATION_FILES.VIEW",
+        "handler": "planFixtures",
+        "files": "read",
+        "input": {
+          "type": "object",
+          "properties": {
+            "record": {
+              "type": "string",
+              "enum": [
+                "project",
+                "location"
+              ],
+              "description": "What the plan belongs to: a project (a show's plan) or a location (a venue's plan, such as its house rig)"
+            },
+            "uuid": {
+              "type": "string",
+              "description": "The UUID of that project or location"
+            },
+            "plan": {
+              "type": "string",
+              "description": "The plan's id, as the list and create functions give it"
+            },
+            "fixtures": {
+              "description": "Which fixtures. Left out or \"all\": every one. Or a list of fixture ids. Or an object where every part given must fit: { \"position\": \"LX 1\" or a list of positions, \"type\": a type's name or symbol key, \"channel\": \"1-12, 15\", \"layer\": a layer's name, \"where\": [{ \"field\": \"colour\", \"is\": \"empty\" }] }. A where test's `is` is empty, set, equals, not-equals or contains, the last three with a `value`"
+            },
+            "fields": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The columns to give for each fixture. Left out: position, unit, type, channel, address, colour, purpose"
+            },
+            "sortBy": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Columns to sort by, first one first. Left out: position, then unit. Such as [\"channel\"]"
+            },
+            "countBy": {
+              "type": "string",
+              "description": "A column to count the chosen fixtures by, in place of listing them. Such as type, colour or position"
+            }
+          },
+          "required": [
+            "record",
+            "uuid",
+            "plan"
+          ]
+        }
+      },
+      {
+        "name": "check",
+        "summary": "Checks a lighting plan for problems",
+        "description": "Lists what's wrong with a plan: two fixtures on one channel or address, addresses that overlap or run past the end of a universe, fixtures with no channel, bars over their safe working load, text too small to read at the sheet's scale, text printed over other text or off the sheet. Each problem names the fixtures it's about by id.",
+        "kind": "read",
+        "permission": "ORGANISATION_FILES.VIEW",
+        "handler": "planCheck",
+        "files": "read",
+        "input": {
+          "type": "object",
+          "properties": {
+            "record": {
+              "type": "string",
+              "enum": [
+                "project",
+                "location"
+              ],
+              "description": "What the plan belongs to: a project (a show's plan) or a location (a venue's plan, such as its house rig)"
+            },
+            "uuid": {
+              "type": "string",
+              "description": "The UUID of that project or location"
+            },
+            "plan": {
+              "type": "string",
+              "description": "The plan's id, as the list and create functions give it"
+            }
+          },
+          "required": [
+            "record",
+            "uuid",
+            "plan"
+          ]
+        }
+      },
+      {
+        "name": "paperwork",
+        "summary": "Gives one of a lighting plan's reports, such as the channel hookup",
+        "description": "Builds a report from the plan, as rows or as CSV. The reports are: channel-hookup (Channel hookup), instrument-schedule (Instrument schedule), address-schedule (Address and dimmer schedule), equipment-list (Equipment list), circuit-schedule (Circuit schedule), colour-cut-list (Colour cut list), gobo-accessory-list (Gobo and accessory list), position-summary (Position summary), patch (Patch).",
+        "kind": "read",
+        "permission": "ORGANISATION_FILES.VIEW",
+        "handler": "planPaperwork",
+        "files": "read",
+        "input": {
+          "type": "object",
+          "properties": {
+            "record": {
+              "type": "string",
+              "enum": [
+                "project",
+                "location"
+              ],
+              "description": "What the plan belongs to: a project (a show's plan) or a location (a venue's plan, such as its house rig)"
+            },
+            "uuid": {
+              "type": "string",
+              "description": "The UUID of that project or location"
+            },
+            "plan": {
+              "type": "string",
+              "description": "The plan's id, as the list and create functions give it"
+            },
+            "report": {
+              "type": "string",
+              "enum": [
+                "channel-hookup",
+                "instrument-schedule",
+                "address-schedule",
+                "equipment-list",
+                "circuit-schedule",
+                "colour-cut-list",
+                "gobo-accessory-list",
+                "position-summary",
+                "patch"
+              ],
+              "description": "Which report"
+            },
+            "format": {
+              "type": "string",
+              "enum": [
+                "rows",
+                "csv"
+              ],
+              "description": "rows (the default) gives the columns and each section's rows. csv gives the same as CSV text"
+            }
+          },
+          "required": [
+            "record",
+            "uuid",
+            "plan",
+            "report"
+          ]
+        }
+      },
+      {
+        "name": "symbols",
+        "summary": "Searches the library of fixture symbols",
+        "description": "Finds fixtures to hang by name, maker or kind, such as \"source four 26\", \"mac aura\" or \"fresnel\". Each result has the key to give as a step's `type`, its real size in millimetres, and its wattage, weight and DMX modes where the maker publishes them. Generic symbols (such as par-64 or a plain profile) have no maker.",
+        "kind": "read",
+        "permission": "ORGANISATION_FILES.VIEW",
+        "handler": "planSymbols",
+        "input": {
+          "type": "object",
+          "properties": {
+            "search": {
+              "type": "string",
+              "description": "Words to look for in the name, maker and other names people use. Left out, the whole library in order"
+            },
+            "category": {
+              "type": "string",
+              "description": "Only this kind: profile, fresnel, pc, par, flood, batten, moving, effect, followspot, atmosphere, other, accessory, control, staging, sound, video or equipment"
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "description": "How many to return. 20 if left out"
+            }
+          }
+        }
+      },
+      {
+        "name": "picture",
+        "summary": "Draws a lighting plan as a picture, to look at",
+        "description": "Draws the plan as the editor does and returns it as a PNG: the whole sheet, or a closer view of one position or area so its labels can be read. It's seen from above with upstage at the top, so stage left is on the right. A grid labelled in metres shows where things are. Use it after changes to see that the rig looks right: fixtures on their bars, pointing the right way, evenly spaced, nothing overlapping.",
+        "kind": "read",
+        "permission": "ORGANISATION_FILES.VIEW",
+        "handler": "planPicture",
+        "files": "read",
+        "image": "picture",
+        "input": {
+          "type": "object",
+          "properties": {
+            "record": {
+              "type": "string",
+              "enum": [
+                "project",
+                "location"
+              ],
+              "description": "What the plan belongs to: a project (a show's plan) or a location (a venue's plan, such as its house rig)"
+            },
+            "uuid": {
+              "type": "string",
+              "description": "The UUID of that project or location"
+            },
+            "plan": {
+              "type": "string",
+              "description": "The plan's id, as the list and create functions give it"
+            },
+            "layout": {
+              "type": "string",
+              "enum": [
+                "scaled",
+                "schematic"
+              ],
+              "description": "Which layout to draw. Left out, the one the plan prints: scaled is true to size, schematic spreads the bars out to make room for labels"
+            },
+            "position": {
+              "type": "string",
+              "description": "Draws a closer view of this position and what hangs on it, by name or id"
+            },
+            "area": {
+              "type": "object",
+              "properties": {
+                "x0": {
+                  "type": "number"
+                },
+                "y0": {
+                  "type": "number"
+                },
+                "x1": {
+                  "type": "number"
+                },
+                "y1": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "x0",
+                "y0",
+                "x1",
+                "y1"
+              ],
+              "description": "Draws a closer view of this part of the plan, in millimetres: x from the centre line, y from the setting line. Such as { x0: -5000, y0: 0, x1: 5000, y1: 4000 }"
+            },
+            "grid": {
+              "type": "boolean",
+              "description": "Whether to draw the grid of metre lines, with the centre line and setting line. true if left out"
+            },
+            "widthPx": {
+              "type": "integer",
+              "minimum": 300,
+              "maximum": 2400,
+              "description": "The picture's width in pixels. 1600 if left out"
+            }
+          },
+          "required": [
+            "record",
+            "uuid",
+            "plan"
+          ]
+        }
+      },
+      {
+        "name": "create",
+        "summary": "Creates a lighting plan on a project or location",
+        "description": "Makes a new plan, empty or as a copy of another, and can draw it in the same call with the steps the edit function takes. Copying a location's plan onto a project starts the show's plan from the venue's house rig, with its fixtures marked as the venue's own. Returns the new plan's id and version, what each step did, and the checks. Call the guide function first: it explains the coordinates and how to work.",
+        "kind": "write",
+        "permission": "ORGANISATION_FILES.CREATE",
+        "handler": "planCreate",
+        "files": "read-write",
+        "input": {
+          "type": "object",
+          "properties": {
+            "record": {
+              "type": "string",
+              "enum": [
+                "project",
+                "location"
+              ],
+              "description": "What the plan belongs to: a project (a show's plan) or a location (a venue's plan, such as its house rig)"
+            },
+            "uuid": {
+              "type": "string",
+              "description": "The UUID of that project or location"
+            },
+            "name": {
+              "type": "string",
+              "description": "The plan's name, such as Winter revue rig"
+            },
+            "copyOf": {
+              "type": "object",
+              "properties": {
+                "record": {
+                  "type": "string",
+                  "enum": [
+                    "project",
+                    "location"
+                  ]
+                },
+                "uuid": {
+                  "type": "string"
+                },
+                "plan": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "record",
+                "uuid",
+                "plan"
+              ],
+              "description": "A plan to start from, as { record, uuid, plan }: usually one of the venue's, on its location"
+            },
+            "steps": {
+              "type": "array",
+              "minItems": 0,
+              "maxItems": 200,
+              "items": {
+                "type": "object"
+              },
+              "description": "What to do, in order. Each step is an object whose `do` is one of: add-position, update-position, add-fixtures, set-fixtures, number, renumber-units, move, rotate, delete, duplicate, mirror, arrange, add-shape, add-note, set-type, set-layer, set-info, set-page, update. The guide function lists what each does, and with a step's name as its topic gives every field the step takes. Such as { \"do\": \"add-fixtures\", \"type\": \"etc-source-four-26\", \"position\": \"LX 1\", \"count\": 8, \"channelFrom\": 1 }. A later step can name what an earlier one made as \"$1\", \"$2\" and so on"
+            }
+          },
+          "required": [
+            "record",
+            "uuid",
+            "name"
+          ]
+        }
+      },
+      {
+        "name": "edit",
+        "summary": "Changes a lighting plan: positions, fixtures, numbering, set and sheet",
+        "description": "Applies a list of steps to a plan and saves it as one change. If any step can't be done, nothing is changed, and the error says which step and how to put it right. Steps work at the level a designer thinks in: add a bar, hang eight of a fixture evenly along it, number channels, patch addresses, set colours, move, copy, mirror, draw the stage, set the sheet. The steps are applied to the plan's newest version, so someone else's saved work is never overwritten. Returns the new version, what each step did, with the ids of what it made, and the checks. Call the guide function first: it explains the coordinates and how to work.",
+        "kind": "write",
+        "permission": "ORGANISATION_FILES.UPDATE",
+        "handler": "planEdit",
+        "files": "read-write",
+        "input": {
+          "type": "object",
+          "properties": {
+            "record": {
+              "type": "string",
+              "enum": [
+                "project",
+                "location"
+              ],
+              "description": "What the plan belongs to: a project (a show's plan) or a location (a venue's plan, such as its house rig)"
+            },
+            "uuid": {
+              "type": "string",
+              "description": "The UUID of that project or location"
+            },
+            "plan": {
+              "type": "string",
+              "description": "The plan's id, as the list and create functions give it"
+            },
+            "steps": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 200,
+              "items": {
+                "type": "object"
+              },
+              "description": "What to do, in order. Each step is an object whose `do` is one of: add-position, update-position, add-fixtures, set-fixtures, number, renumber-units, move, rotate, delete, duplicate, mirror, arrange, add-shape, add-note, set-type, set-layer, set-info, set-page, update. The guide function lists what each does, and with a step's name as its topic gives every field the step takes. Such as { \"do\": \"add-fixtures\", \"type\": \"etc-source-four-26\", \"position\": \"LX 1\", \"count\": 8, \"channelFrom\": 1 }. A later step can name what an earlier one made as \"$1\", \"$2\" and so on"
+            },
+            "ifVersion": {
+              "type": "integer",
+              "description": "Only make the change if the plan is still at this version. Left out, the steps are applied to whatever the plan is now"
+            },
+            "dryRun": {
+              "type": "boolean",
+              "description": "true to try the steps and return what would happen, without saving"
+            }
+          },
+          "required": [
+            "record",
+            "uuid",
+            "plan",
+            "steps"
+          ]
         }
       }
     ]

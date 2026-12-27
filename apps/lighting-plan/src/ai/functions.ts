@@ -1,0 +1,516 @@
+// The functions the App adds to AdamRMS, so AdamRMS AI and AI tools connected to AdamRMS can
+// read a plan, ask questions of it, draw one and check their work. Each is a plain function of
+// its input and the record's files, so the tests and the handlers (handlers.ts) call the same
+// thing.
+import { z } from "zod";
+import {
+  newPlan,
+  readPlan,
+  writePlan,
+  type PlanDocument,
+} from "../model";
+import { planFromVenuePlan } from "../adamrms/houseRig";
+import { boxOf, type Box } from "../canvas/geometry";
+import { fixturePlace, positionPath, positionsById } from "../canvas/layout";
+import { reportToCsv } from "../paperwork/csv";
+import { REPORTS, buildReport, type ReportKey } from "../paperwork/reports";
+import { planColumns, sortRows } from "../paperwork/rows";
+import { searchLibrary, SYMBOL_CATEGORIES } from "../symbols";
+import {
+  DEFAULT_FIELDS,
+  describeFixtures,
+  describeIssues,
+  describePlan,
+} from "./describe";
+import { guide as guideText } from "./guide";
+import { base64, encodePng } from "./picture/png";
+import { rasterise } from "./picture/raster";
+import { planSvg } from "./picture/svg";
+import {
+  ToolError,
+  findPosition,
+  fixtureSelectorSchema,
+  selectRows,
+} from "./select";
+import { applySteps } from "./steps";
+
+/** A file on a record, as AdamRMS describes it. */
+export interface PlanFileInfo {
+  uuid: string;
+  name: string;
+  extension: string | null;
+  mimeType: string | null;
+  sizeBytes: number;
+  version: number;
+  updatedAt: string;
+  appInstallationUUID: string | null;
+}
+
+/** The record's files, as AdamRMS gives them to a function's handler (`ctx.files`). */
+export interface PlanFiles {
+  list(args: {
+    record: string;
+    uuid: string;
+    mine?: boolean;
+  }): Promise<{ files: PlanFileInfo[] }>;
+  get(args: {
+    record: string;
+    uuid: string;
+    fileUuid: string;
+  }): Promise<{ file: PlanFileInfo; text: string }>;
+  put(args: {
+    record: string;
+    uuid: string;
+    name: string;
+    contentType: string;
+    text: string;
+    fileUuid?: string;
+    ifVersion?: number;
+  }): Promise<{ file: PlanFileInfo }>;
+}
+
+const on = {
+  record: z.enum(["project", "location"]),
+  uuid: z.string().min(1).max(64),
+};
+const planRef = { ...on, plan: z.string().min(1).max(64) };
+
+/** Reads an input, or says what is wrong with it in the caller's terms. */
+function input<T extends z.ZodType>(schema: T, raw: unknown): z.infer<T> {
+  const parsed = schema.safeParse(raw ?? {});
+  if (parsed.success) return parsed.data;
+  throw new ToolError(
+    `The input isn't right: ${parsed.error.issues
+      .slice(0, 5)
+      .map((issue) => `${issue.path.join(".") || "input"}: ${issue.message}`)
+      .join("; ")}.`,
+  );
+}
+
+const isPlanFile = (file: PlanFileInfo) =>
+  (file.extension === "json" || file.mimeType === "application/json") &&
+  file.appInstallationUUID !== null;
+
+interface Loaded {
+  plan: PlanDocument;
+  version: number;
+}
+
+async function load(
+  files: PlanFiles,
+  ref: { record: string; uuid: string; plan: string },
+): Promise<Loaded> {
+  const { file, text } = await files.get({
+    record: ref.record,
+    uuid: ref.uuid,
+    fileUuid: ref.plan,
+  });
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    raw = null;
+  }
+  const result = readPlan(raw);
+  if (!result.ok)
+    throw new ToolError(
+      result.reason === "NEWER_VERSION"
+        ? "That plan was saved by a newer version of the Lighting plan App than this one. Ask an administrator to upgrade the App, then try again."
+        : result.reason === "INVALID"
+          ? "That plan's file is damaged, so it can't be read."
+          : "That file isn't a lighting plan. The list function gives the plans on a project or location.",
+    );
+  return { plan: result.plan, version: file.version };
+}
+
+const fileName = (plan: PlanDocument) => `${plan.name}.json`;
+
+function saved(plan: PlanDocument) {
+  const described = describePlan(plan);
+  return {
+    counts: described.counts,
+    positions: described.positions.map(({ name, fixtures }) => ({
+      name,
+      fixtures,
+    })),
+  };
+}
+
+// --- Reading ---
+
+export async function guide(raw: unknown) {
+  const { topic } = input(
+    z.strictObject({ topic: z.string().max(100).optional() }),
+    raw,
+  );
+  return guideText(topic);
+}
+
+export async function list(raw: unknown, files: PlanFiles) {
+  const where = input(z.strictObject(on), raw);
+  const { files: found } = await files.list({ ...where, mine: true });
+  return {
+    plans: found.filter(isPlanFile).map((file) => ({
+      plan: file.uuid,
+      name: file.name,
+      version: file.version,
+      changedAt: file.updatedAt,
+    })),
+  };
+}
+
+export async function read(raw: unknown, files: PlanFiles) {
+  const args = input(
+    z.strictObject({
+      ...planRef,
+      include: z
+        .array(z.enum(["fixtures", "shapes", "notes", "document"]))
+        .optional(),
+    }),
+    raw,
+  );
+  const { plan, version } = await load(files, args);
+  const include = new Set(args.include ?? []);
+  return {
+    plan: args.plan,
+    version,
+    ...describePlan(plan),
+    ...(include.has("fixtures") && {
+      fixtures: describeFixtures(plan, selectRows(plan, "all")),
+    }),
+    ...(include.has("shapes") && { shapes: plan.shapes }),
+    ...(include.has("notes") && { notes: plan.notes }),
+    ...(include.has("document") && { document: plan }),
+  };
+}
+
+export async function fixtures(raw: unknown, files: PlanFiles) {
+  const args = input(
+    z.strictObject({
+      ...planRef,
+      fixtures: fixtureSelectorSchema.optional(),
+      fields: z.array(z.string()).max(40).optional(),
+      sortBy: z.array(z.string()).max(5).optional(),
+      countBy: z.string().optional(),
+    }),
+    raw,
+  );
+  const { plan, version } = await load(files, args);
+  const columns = planColumns(plan);
+  const known = (key: string) => {
+    if (!columns.some((column) => column.key === key))
+      throw new ToolError(
+        `"${key}" isn't a column. Use one of: ${columns.map((c) => c.key).join(", ")}.`,
+      );
+    return key;
+  };
+  const fields = (args.fields ?? DEFAULT_FIELDS).map(known);
+  const chosen = sortRows(
+    selectRows(plan, args.fixtures ?? "all"),
+    (args.sortBy ?? ["position", "unit"]).map(known),
+    columns,
+  );
+  if (args.countBy !== undefined) {
+    const column = columns.find((c) => c.key === known(args.countBy!))!;
+    const counts = new Map<string, number>();
+    for (const row of chosen) {
+      const value = column.value(row);
+      counts.set(value, (counts.get(value) ?? 0) + 1);
+    }
+    return {
+      version,
+      of: plan.fixtures.length,
+      matched: chosen.length,
+      counts: [...counts].map(([value, count]) => ({ [column.key]: value, count })),
+    };
+  }
+  return {
+    version,
+    of: plan.fixtures.length,
+    matched: chosen.length,
+    fixtures: describeFixtures(plan, chosen, fields),
+  };
+}
+
+export async function check(raw: unknown, files: PlanFiles) {
+  const args = input(z.strictObject(planRef), raw);
+  const { plan, version } = await load(files, args);
+  return { version, ...describeIssues(plan) };
+}
+
+export async function paperwork(raw: unknown, files: PlanFiles) {
+  const keys = REPORTS.map((report) => report.key) as [ReportKey, ...ReportKey[]];
+  const args = input(
+    z.strictObject({
+      ...planRef,
+      report: z.string(),
+      format: z.enum(["rows", "csv"]).optional(),
+    }),
+    raw,
+  );
+  if (!keys.includes(args.report as ReportKey))
+    throw new ToolError(
+      `There is no report "${args.report}". The reports are: ${REPORTS.map((r) => `${r.key} (${r.title})`).join(", ")}.`,
+    );
+  const { plan, version } = await load(files, args);
+  const report = buildReport(plan, args.report as ReportKey);
+  return args.format === "csv"
+    ? { version, title: report.title, csv: reportToCsv(report) }
+    : {
+        version,
+        title: report.title,
+        columns: report.columns,
+        sections: report.sections,
+      };
+}
+
+export async function symbols(raw: unknown) {
+  const args = input(
+    z.strictObject({
+      search: z.string().max(200).optional(),
+      category: z.enum(SYMBOL_CATEGORIES).optional(),
+      limit: z.number().int().min(1).max(100).optional(),
+    }),
+    raw,
+  );
+  const limit = args.limit ?? 20;
+  const found = searchLibrary(args.search ?? "", 1000).filter(
+    (fixture) => !args.category || fixture.category === args.category,
+  );
+  return {
+    matched: found.length,
+    symbols: found.slice(0, limit).map((fixture) => ({
+      key: fixture.key,
+      name: fixture.name,
+      manufacturer: fixture.manufacturer,
+      category: fixture.category,
+      lengthMm: fixture.draw.length,
+      widthMm: fixture.draw.width,
+      ...(fixture.wattage !== undefined && { wattage: fixture.wattage }),
+      ...(fixture.weightKg !== undefined && { weightKg: fixture.weightKg }),
+      ...(fixture.beamAngle !== undefined && { beamAngle: fixture.beamAngle }),
+      ...(fixture.zoom && { zoom: fixture.zoom }),
+      ...(fixture.modes?.length && { modes: fixture.modes }),
+    })),
+    ...(found.length > limit && {
+      more: `${found.length - limit} more match. Search with more words, or raise \`limit\`.`,
+    }),
+    categories: SYMBOL_CATEGORIES,
+  };
+}
+
+/** The largest picture, as base64, that AdamRMS passes on. */
+const PICTURE_BASE64_BYTES = 1_400_000;
+
+export async function picture(raw: unknown, files: PlanFiles) {
+  const args = input(
+    z.strictObject({
+      ...planRef,
+      layout: z.enum(["scaled", "schematic"]).optional(),
+      area: z
+        .strictObject({
+          x0: z.number(),
+          y0: z.number(),
+          x1: z.number(),
+          y1: z.number(),
+        })
+        .optional(),
+      position: z.string().optional(),
+      grid: z.boolean().optional(),
+      widthPx: z.number().int().min(300).max(2400).optional(),
+    }),
+    raw,
+  );
+  const { plan, version } = await load(files, args);
+  const layout = args.layout ?? plan.page.layout;
+  let area: Box | undefined;
+  if (args.area) {
+    area = {
+      x0: Math.min(args.area.x0, args.area.x1),
+      y0: Math.min(args.area.y0, args.area.y1),
+      x1: Math.max(args.area.x0, args.area.x1),
+      y1: Math.max(args.area.y0, args.area.y1),
+    };
+    if (area.x1 - area.x0 < 100 || area.y1 - area.y0 < 100)
+      throw new ToolError(
+        "That area is under 100 mm across. Give `area` in millimetres: x0 and x1 from the centre line, y0 and y1 from the setting line.",
+      );
+  } else if (args.position) {
+    // The position and what hangs on it, with room for the symbols and their labels.
+    const position = findPosition(plan, args.position);
+    const positions = positionsById(plan);
+    const box = boxOf([
+      ...positionPath(position, layout),
+      ...plan.fixtures
+        .filter((fixture) => fixture.positionId === position.id)
+        .map((fixture) => fixturePlace(fixture, layout, positions).at),
+    ])!;
+    const pad = Math.max(1500, (box.x1 - box.x0) * 0.08);
+    area = {
+      x0: box.x0 - pad,
+      y0: box.y0 - pad,
+      x1: box.x1 + pad,
+      y1: box.y1 + pad,
+    };
+  }
+  const { svg, box } = planSvg(plan, {
+    layout,
+    area,
+    grid: args.grid ?? true,
+  });
+  let width = args.widthPx ?? 1600;
+  for (;;) {
+    const drawn = rasterise(svg, width);
+    const data = base64(
+      await encodePng(drawn.width, drawn.height, drawn.pixels),
+    );
+    if (data.length > PICTURE_BASE64_BYTES && width > 600) {
+      width = Math.round(width * 0.75);
+      continue;
+    }
+    return {
+      version,
+      picture: { mimeType: "image/png" as const, data },
+      widthPx: drawn.width,
+      heightPx: drawn.height,
+      layout,
+      // The part of the plan in the picture, in millimetres: x left to right, y bottom to top.
+      shows: {
+        x: [Math.round(box.x0), Math.round(box.x1)],
+        y: [Math.round(box.y0), Math.round(box.y1)],
+      },
+      reading:
+        "Seen from above with upstage at the top, so stage left is on the right. " +
+        (args.grid === false
+          ? ""
+          : "Blue grid lines are labelled in metres: x from the centre line, y from the setting line, both drawn in red. ") +
+        (area ? "" : "The frame is the edge of the printed sheet. ") +
+        (plan.backdrops.length
+          ? "Pictures placed under the plan are not drawn here."
+          : ""),
+    };
+  }
+}
+
+// --- Changing ---
+
+const stepsSchema = z.array(z.unknown()).min(1).max(200);
+
+function outcome(
+  ref: { plan: string; version: number | null },
+  plan: PlanDocument,
+  steps: ReturnType<typeof applySteps>["results"],
+  savedIt: boolean,
+) {
+  return {
+    plan: ref.plan,
+    version: ref.version,
+    saved: savedIt,
+    steps,
+    now: saved(plan),
+    checks: describeIssues(plan, 20),
+  };
+}
+
+export async function create(raw: unknown, files: PlanFiles) {
+  const args = input(
+    z.strictObject({
+      ...on,
+      name: z.string().trim().min(1).max(200),
+      copyOf: z.strictObject(planRef).optional(),
+      steps: stepsSchema.optional(),
+    }),
+    raw,
+  );
+  const { files: existing } = await files.list({
+    record: args.record,
+    uuid: args.uuid,
+    mine: true,
+  });
+  if (existing.some((file) => isPlanFile(file) && file.name === args.name))
+    throw new ToolError(
+      `This ${args.record} already has a plan called "${args.name}". Change that one with the edit function, or give the new one another name.`,
+    );
+  let plan = args.copyOf
+    ? args.copyOf.record === "location" && args.record === "project"
+      ? planFromVenuePlan((await load(files, args.copyOf)).plan, args.name)
+      : {
+          ...structuredClone((await load(files, args.copyOf)).plan),
+          id: crypto.randomUUID(),
+          name: args.name,
+        }
+    : newPlan(args.name);
+  const applied = args.steps ? applySteps(plan, args.steps) : null;
+  if (applied) plan = applied.plan;
+  const { file } = await files.put({
+    record: args.record,
+    uuid: args.uuid,
+    name: fileName(plan),
+    contentType: "application/json",
+    text: JSON.stringify(writePlan(plan)),
+  });
+  return outcome(
+    { plan: file.uuid, version: file.version },
+    plan,
+    applied?.results ?? [],
+    true,
+  );
+}
+
+/** How many times an edit is made again on a plan someone else changed meanwhile. */
+const ATTEMPTS = 4;
+
+export async function edit(raw: unknown, files: PlanFiles) {
+  const args = input(
+    z.strictObject({
+      ...planRef,
+      steps: stepsSchema,
+      ifVersion: z.number().int().optional(),
+      dryRun: z.boolean().optional(),
+    }),
+    raw,
+  );
+  for (let attempt = 1; ; attempt++) {
+    const loaded = await load(files, args);
+    if (args.ifVersion !== undefined && loaded.version !== args.ifVersion)
+      throw new ToolError(
+        `The plan has changed since version ${args.ifVersion}: it is now version ${loaded.version}. Read it again, then send the steps that still apply. Leave \`ifVersion\` out to apply steps to whatever the plan is now.`,
+      );
+    const applied = applySteps(loaded.plan, args.steps);
+    if (args.dryRun)
+      return outcome(
+        { plan: args.plan, version: loaded.version },
+        applied.plan,
+        applied.results,
+        false,
+      );
+    try {
+      const { file } = await files.put({
+        record: args.record,
+        uuid: args.uuid,
+        name: fileName(applied.plan),
+        contentType: "application/json",
+        text: JSON.stringify(writePlan(applied.plan)),
+        fileUuid: args.plan,
+        ifVersion: loaded.version,
+      });
+      return outcome(
+        { plan: args.plan, version: file.version },
+        applied.plan,
+        applied.results,
+        true,
+      );
+    } catch (error) {
+      // Someone saved the plan between the read and the write: the steps say what to do, not
+      // what the plan should become, so they're applied again to the plan as it is now.
+      const conflict = (error as { code?: string } | null)?.code === "CONFLICT";
+      if (!conflict || attempt >= ATTEMPTS) {
+        if (conflict)
+          throw new ToolError(
+            "Someone else kept changing this plan while the steps were being saved. Nothing was changed. Try again in a moment.",
+          );
+        throw error;
+      }
+    }
+  }
+}
