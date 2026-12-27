@@ -10,10 +10,16 @@ const S4_WEIGHTS =
 const S4_JR =
   "https://im.static-thomann.de/pics/atg/atgdata/document/specs/7062l1001gb_s4_ce_jr_jr_zoom_vc.pdf";
 
-/** A fixed-beam Source Four. Only its weight and field angle are sourced so far. */
+const ETC_CAD = {
+  url: "https://www.etcconnect.com/",
+  gives: "overall size, measured from the maker's CAD drawing of its fixtures",
+};
+
+/** A fixed-beam Source Four, at the overall size the maker draws it. */
 const s4 = (
   degrees: number,
   weightKg: number,
+  length: number,
   lensWidth?: number,
 ): LibraryEntry => ({
   key: `etc-source-four-${degrees}`,
@@ -21,16 +27,11 @@ const s4 = (
   shortName: `S4 ${degrees}`,
   manufacturer: "ETC",
   category: "profile",
-  draw: {
-    family: "profile",
-    length: lensWidth ? 760 : 640,
-    width: 260,
-    lensWidth,
-  },
-  sizeFrom: "nominal",
+  draw: { family: "profile", length, width: 262, lensWidth },
+  sizeFrom: "diagram",
   weightKg,
   fieldAngle: degrees,
-  sources: [{ url: S4_WEIGHTS, gives: "weight" }],
+  sources: [{ url: S4_WEIGHTS, gives: "weight" }, ETC_CAD],
 });
 
 const HEAD_NOTE =
@@ -38,26 +39,26 @@ const HEAD_NOTE =
 
 export const BRANDED: LibraryEntry[] = [
   // --- ETC ---
-  s4(5, 8.7, 330),
-  s4(10, 6.8, 310),
-  s4(14, 8.8, 280),
-  s4(19, 6.3),
-  s4(26, 6.3),
-  s4(36, 6.3),
-  s4(50, 6.3),
-  s4(70, 7.9),
-  s4(90, 8),
+  s4(5, 8.7, 871, 338),
+  s4(10, 6.8, 674),
+  s4(14, 8.8, 609),
+  s4(19, 6.3, 586),
+  s4(26, 6.3, 586),
+  s4(36, 6.3, 586),
+  s4(50, 6.3, 586),
+  s4(70, 7.9, 504),
+  s4(90, 8, 479),
   {
     key: "etc-source-four-zoom-15-30",
     name: "ETC Source Four Zoom 15-30°",
     shortName: "S4 Z 15-30",
     manufacturer: "ETC",
     category: "profile",
-    draw: { family: "profile", length: 760, width: 280, zoom: true },
-    sizeFrom: "nominal",
+    draw: { family: "profile", length: 742, width: 262, zoom: true },
+    sizeFrom: "diagram",
     weightKg: 9.5,
     zoom: [15, 30],
-    sources: [{ url: S4_WEIGHTS, gives: "weight" }],
+    sources: [{ url: S4_WEIGHTS, gives: "weight" }, ETC_CAD],
   },
   {
     key: "etc-source-four-zoom-25-50",
@@ -65,8 +66,8 @@ export const BRANDED: LibraryEntry[] = [
     shortName: "S4 Z 25-50",
     manufacturer: "ETC",
     category: "profile",
-    draw: { family: "profile", length: 640, width: 280, zoom: true },
-    sizeFrom: "nominal",
+    draw: { family: "profile", length: 554, width: 262, zoom: true },
+    sizeFrom: "diagram",
     weightKg: 7.6,
     wattage: 750,
     zoom: [25, 50],
@@ -76,6 +77,7 @@ export const BRANDED: LibraryEntry[] = [
         url: "https://images.static-thomann.de/pics//atg/atgdata/document/specs/174444_42550.pdf",
         gives: "maximum lamp wattage, zoom range",
       },
+      ETC_CAD,
     ],
   },
   {
@@ -84,7 +86,7 @@ export const BRANDED: LibraryEntry[] = [
     shortName: "S4 jr",
     manufacturer: "ETC",
     category: "profile",
-    draw: { family: "profile", length: 488, width: 244 },
+    draw: { family: "profile", length: 493, width: 220 },
     sizeFrom: "diagram",
     weightKg: 4.5,
     wattage: 575,
@@ -92,6 +94,7 @@ export const BRANDED: LibraryEntry[] = [
     frameSize: "159 x 159 mm",
     sources: [
       { url: S4_JR, gives: "dimension drawing, weight, lamp, colour frame" },
+      ETC_CAD,
     ],
     note: "Takes 26°, 36° and 50° lens tubes.",
   },
@@ -101,8 +104,8 @@ export const BRANDED: LibraryEntry[] = [
     shortName: "S4 jr Z",
     manufacturer: "ETC",
     category: "profile",
-    draw: { family: "profile", length: 520, width: 244, zoom: true },
-    sizeFrom: "nominal",
+    draw: { family: "profile", length: 493, width: 220, zoom: true },
+    sizeFrom: "diagram",
     weightKg: 4.5,
     wattage: 575,
     lamp: "HPL 575",
@@ -111,6 +114,7 @@ export const BRANDED: LibraryEntry[] = [
     sources: [
       { url: S4_JR, gives: "lamp, zoom range, colour frame" },
       { url: S4_WEIGHTS, gives: "weight" },
+      ETC_CAD,
     ],
   },
   {
@@ -139,10 +143,10 @@ export const BRANDED: LibraryEntry[] = [
     shortName: "PARNel",
     manufacturer: "ETC",
     category: "par",
-    draw: { family: "par", length: 280, width: 250, fins: true },
-    sizeFrom: "nominal",
+    draw: { family: "par", length: 276, width: 216, fins: true },
+    sizeFrom: "diagram",
     weightKg: 3.6,
-    sources: [{ url: S4_WEIGHTS, gives: "weight" }],
+    sources: [{ url: S4_WEIGHTS, gives: "weight" }, ETC_CAD],
   },
   {
     key: "etc-colorsource-par",
@@ -408,15 +412,18 @@ export const BRANDED: LibraryEntry[] = [
     shortName: "614SX",
     manufacturer: "Robert Juliat",
     category: "profile",
-    draw: { family: "profile", length: 700, width: 300, zoom: true },
-    sizeFrom: "nominal",
+    draw: { family: "profile", length: 695, width: 330, zoom: true },
+    sizeFrom: "published",
+    weightKg: 13,
+    wattage: 1200,
     lamp: "GX9.5, 1000 or 1200 W",
     frameSize: "180 x 180 mm",
     zoom: [16, 35],
     sources: [
       {
-        url: "https://www.la-bs.com/Objets/613SX-A_dt.pdf",
-        gives: "lamp, zoom range, colour frame",
+        url: "https://www.robertjuliat.com/",
+        gives:
+          "the maker's 614SX datasheet, DSEN049: dimensions, weight, lamp, zoom range, colour frame",
       },
     ],
   },
@@ -2225,3 +2232,163 @@ export const BRANDED: LibraryEntry[] = [
     note: "The single-cell unit.",
   },
 ];
+
+// --- More ETC, at the overall sizes in the maker's CAD drawing of its fixtures ---
+const CS_SPOT =
+  "https://www.fullcompass.com/common/files/46176-ColorSourceSpotDataSheet.pdf";
+const S4WRD =
+  "https://www.fullcompass.com/common/files/46515-S4WRDIIDatasheet.pdf";
+// Each lens tube, and how long the whole light is with it: ColorSource Spot, then Source 4WRD.
+const LENS_TUBES: [string, number, number, number?][] = [
+  ["5", 975, 909, 327],
+  ["10", 765, 694, 276],
+  ["14", 706, 616],
+  ["19", 681, 599],
+  ["26", 681, 599],
+  ["36", 681, 599],
+  ["50", 681, 599],
+  ["70", 570, 514],
+  ["90", 569, 492],
+  ["15-30", 819, 755],
+  ["25-50", 629, 567],
+];
+const lensTube = (lens: string) => {
+  const zoom = lens.includes("-");
+  const [low, high] = lens.split("-").map(Number);
+  return {
+    key: zoom ? `zoom-${lens}` : lens,
+    label: zoom ? `Zoom ${lens}°` : `${lens}°`,
+    short: zoom ? `Z ${lens}` : lens,
+    angles: zoom
+      ? { zoom: [low, high] as [number, number] }
+      : { fieldAngle: low },
+  };
+};
+
+BRANDED.push(
+  ...LENS_TUBES.map(([lens, length, , lensWidth]): LibraryEntry => {
+    const tube = lensTube(lens);
+    return {
+      key: `etc-colorsource-spot-${tube.key}`,
+      name: `ETC ColorSource Spot ${tube.label}`,
+      shortName: `CS Spot ${tube.short}`,
+      manufacturer: "ETC",
+      category: "profile",
+      draw: {
+        family: "profile",
+        length,
+        width: 269,
+        lensWidth,
+        led: true,
+        zoom: lens.includes("-"),
+      },
+      sizeFrom: "diagram",
+      weightKg: 7.7,
+      wattage: 147,
+      lamp: "RGB-L LED",
+      ...tube.angles,
+      modes: [
+        { name: "5ch", addresses: 5 },
+        { name: "RGB", addresses: 3 },
+        { name: "1ch", addresses: 1 },
+        { name: "Direct", addresses: 6 },
+      ],
+      sources: [
+        {
+          url: CS_SPOT,
+          gives: "weight with its shutter barrel, typical power, DMX modes",
+        },
+        ETC_CAD,
+      ],
+      note: "The weight is without a lens tube.",
+    };
+  }),
+  ...LENS_TUBES.map(([lens, , length, lensWidth]): LibraryEntry => {
+    const tube = lensTube(lens);
+    return {
+      key: `etc-source-4wrd-${tube.key}`,
+      name: `ETC Source 4WRD ${tube.label}`,
+      shortName: `4WRD ${tube.short}`,
+      manufacturer: "ETC",
+      category: "profile",
+      draw: {
+        family: "profile",
+        length,
+        width: 262,
+        lensWidth,
+        led: true,
+        zoom: lens.includes("-"),
+      },
+      sizeFrom: "diagram",
+      wattage: 150,
+      lamp: "White LED",
+      ...tube.angles,
+      modes: [{ name: "Intensity", addresses: 1 }],
+      sources: [{ url: S4WRD, gives: "typical power, DMX control" }, ETC_CAD],
+    };
+  }),
+  {
+    key: "etc-desire-d22",
+    name: "ETC Desire D22",
+    shortName: "D22",
+    manufacturer: "ETC",
+    category: "par",
+    draw: { family: "ledPar", length: 210, width: 196 },
+    sizeFrom: "diagram",
+    weightKg: 3.13,
+    wattage: 56.5,
+    lamp: "22 LEDs",
+    modes: [
+      { name: "Direct", addresses: 9 },
+      { name: "HSI", addresses: 5 },
+      { name: "HSIC", addresses: 6 },
+      { name: "RGB", addresses: 5 },
+      { name: "Studio", addresses: 3 },
+    ],
+    sources: [
+      {
+        url: "https://www.fullcompass.com/common/files/48359-D22Datasheet.pdf",
+        gives: "weight, power, LEDs, DMX modes",
+      },
+      ETC_CAD,
+    ],
+    note: "Drawn as the portable version, with its yoke.",
+  },
+  {
+    key: "etc-desire-d40",
+    name: "ETC Desire D40",
+    shortName: "D40",
+    manufacturer: "ETC",
+    category: "par",
+    draw: { family: "ledPar", length: 264, width: 215 },
+    sizeFrom: "diagram",
+    lamp: "40 LEDs",
+    sources: [ETC_CAD],
+  },
+  {
+    key: "etc-desire-d60",
+    name: "ETC Desire D60",
+    shortName: "D60",
+    manufacturer: "ETC",
+    category: "par",
+    draw: { family: "ledPar", length: 290, width: 251 },
+    sizeFrom: "diagram",
+    weightKg: 8.7,
+    wattage: 161,
+    lamp: "60 LEDs",
+    modes: [
+      { name: "Studio", addresses: 6 },
+      { name: "Direct", addresses: 10 },
+      { name: "HSI", addresses: 6 },
+      { name: "HSIC", addresses: 7 },
+      { name: "RGB", addresses: 6 },
+    ],
+    sources: [
+      {
+        url: "https://www.fullcompass.com/common/files/46350-DesireD60DataSheet.pdf",
+        gives: "weight, power, LEDs, DMX modes of the Studio HD",
+      },
+      ETC_CAD,
+    ],
+  },
+);

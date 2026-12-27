@@ -1,4 +1,7 @@
 // A tooltip with a name, its keyboard shortcut and a line on what the thing does.
+//
+// Don't put one directly inside a Popover.Target or Menu.Target: it doesn't pass their click and
+// ref on to the button. Put a Box between them, as the Sheet button does.
 import { useState, type ReactNode } from "react";
 import { Text, Tooltip } from "@mantine/core";
 import { Keys } from "./Rich";
