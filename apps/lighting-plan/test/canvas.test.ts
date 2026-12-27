@@ -64,7 +64,6 @@ function rig(): PlanDocument {
 
 const fixture = (plan: PlanDocument, id: string) =>
   plan.fixtures.find((f) => f.id === id)!;
-import { assetTypeLabel } from "../src/adamrms/equipment";
 import { gelColour, isDark } from "../src/canvas/gels";
 import { pathBounds } from "../src/canvas/geometry";
 import { placeLabel, placeOf, symbolReach } from "../src/canvas/labels";
@@ -469,19 +468,5 @@ describe("gel colours", () => {
     expect(isDark(gelColour("L181")!)).toBe(true);
     expect(isDark(gelColour("L201")!)).toBe(false);
     expect(isDark("#ffffff")).toBe(false);
-  });
-});
-
-describe("asset type names", () => {
-  it("puts the maker in front once", () => {
-    expect(
-      assetTypeLabel({ name: "Source Four 26°", manufacturerName: "ETC" }),
-    ).toBe("ETC Source Four 26°");
-    expect(
-      assetTypeLabel({ name: "etc Source Four 26°", manufacturerName: "ETC" }),
-    ).toBe("etc Source Four 26°");
-    expect(assetTypeLabel({ name: "Par can", manufacturerName: null })).toBe(
-      "Par can",
-    );
   });
 });

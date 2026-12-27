@@ -145,6 +145,22 @@ async function loadProjectLines(project: string): Promise<ProjectLine[]> {
   return lines;
 }
 
+/** The asset IDs of these assets, by UUID. Ones that have gone are left out. */
+export async function loadAssetIds(
+  assetUuids: string[],
+): Promise<Map<string, string>> {
+  const ids = new Map<string, string>();
+  for (const uuids of chunks(assetUuids, 100)) {
+    const { assets } = await call<{ assets: AssetOption[] }>("assets.list", {
+      uuids,
+      limit: 100,
+      includeArchived: true,
+    });
+    for (const asset of assets) ids.set(asset.uuid, asset.primaryID);
+  }
+  return ids;
+}
+
 /** One asset type to add to the project, and how many. */
 export interface EquipmentToAdd {
   assetTypeUuid: string;

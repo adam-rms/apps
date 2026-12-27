@@ -25,6 +25,8 @@ const MM_PER_POINT = 25.4 / 72;
 /** The symbol a fixture type is drawn with: a plan document's `fixtureTypes[].symbol`. */
 export type ImportedSymbol = Pick<FixtureType["symbol"], "key" | "path"> & {
   detailPath?: string;
+  /** The fixture's maker, where the symbol is of that very fixture. */
+  manufacturer?: string;
 };
 
 export interface ToPlanOptions {
@@ -32,9 +34,10 @@ export interface ToPlanOptions {
   name?: string;
   /**
    * Chooses this editor's symbol for a fixture type, from its kind (such as "fres" or "par") and
-   * names. Without it, every type gets one plain outline.
+   * names. `importLxxplot` gives the one that
+   * searches the symbol library. Without it, every type gets one plain outline.
    */
-  chooseSymbol?: (type: Parsed.FixtureType) => ImportedSymbol;
+  chooseSymbol?: (type: Parsed.FixtureType) => ImportedSymbol | undefined;
   /** How far from a position a fixture can be and still hang on it. Defaults to 600 mm. */
   attachWithinMm?: number;
 }
@@ -218,7 +221,7 @@ export function toPlan(
       id: type.id.slice(0, 64),
       name: (type.fullName || type.name).slice(0, 200),
       shortName: type.name.slice(0, 40),
-      manufacturer: "",
+      manufacturer: (symbol.manufacturer ?? "").slice(0, 200),
       wattage: type.watts !== undefined && type.watts >= 0 ? type.watts : null,
       weightKg: weightKg(type.weight),
       lamp: (type.lamp ?? "").slice(0, 100),

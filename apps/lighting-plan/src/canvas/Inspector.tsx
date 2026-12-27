@@ -62,6 +62,8 @@ import { formatLength, parseLength, type Units } from "./units";
 import { renumberUnits } from "../paperwork/edits";
 import { FIXTURE_FIELDS } from "../model";
 import { fixturePlace, positionsById, sheet, type Layout } from "./layout";
+import { FixtureStock } from "../adamrms/FixtureStock";
+import type { Fault } from "../adamrms/faults";
 
 // --- Fields that change the plan once, when they're left, so typing isn't an undo step a key ---
 
@@ -230,6 +232,8 @@ export interface InspectorProps {
   layerId: string;
   onLayer: (id: string) => void;
   readOnly: boolean;
+  /** Open maintenance jobs on fixtures' assets, by fixture id. */
+  faults: ReadonlyMap<string, Fault[]>;
 }
 
 export function Inspector(props: InspectorProps) {
@@ -711,6 +715,7 @@ function FixtureFields({
   onChange,
   onSelect,
   readOnly,
+  faults,
   fixtures,
 }: InspectorProps & { fixtures: Fixture[] }) {
   const ids = fixtures.map((f) => f.id);
@@ -1012,6 +1017,15 @@ function FixtureFields({
             )}
         </Section>
       )}
+      <Section title="Stock">
+        <FixtureStock
+          fixtures={fixtures}
+          type={type}
+          faults={faults}
+          onChange={set}
+          readOnly={readOnly}
+        />
+      </Section>
       {type && type.labels.length > 0 && (
         <Section title="Written beside this fixture">
           {type.labels.map((slot) => (

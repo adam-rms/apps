@@ -96,11 +96,15 @@ export interface CanvasProps {
   /** A note was opened to change its text. */
   onEditNote: (id: string) => void;
   readOnly: boolean;
+  /** Open maintenance jobs on fixtures' assets, by fixture id, marked on the drawing. */
+  faults?: ReadonlyMap<string, Fault[]>;
   images?: Readonly<Record<string, string>>;
   /** Changes whenever the view should fit the sheet again. */
   fitKey: unknown;
   zoomRef?: React.RefObject<((factor: number) => void) | null>;
 }
+import { FaultBadges } from "../adamrms/FaultBadges";
+import type { Fault } from "../adamrms/faults";
 
 const MIN_K = 0.002;
 const MAX_K = 8;
@@ -145,6 +149,7 @@ export function Canvas({
   onMeasure,
   onEditNote,
   readOnly,
+  faults,
   images,
   fitKey,
   zoomRef,
@@ -695,6 +700,14 @@ export function Canvas({
             images={images}
             hitMm={px(12)}
           />
+          {faults && (
+            <FaultBadges
+              plan={shown}
+              layout={layout}
+              faults={faults}
+              sizeMm={px(16)}
+            />
+          )}
           <g pointerEvents="none">
             <Sheet
               plan={shown}
