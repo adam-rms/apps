@@ -48,7 +48,13 @@ import {
   IconZoomOut,
 } from "@tabler/icons-react";
 import { AdamRMSError, adamrms, errorMessage } from "../bridge";
-import { savePicture, savePlan, type LoadedPlan, type PlanFile } from "../data";
+import {
+  savePicture,
+  loadPlan,
+  savePlan,
+  type LoadedPlan,
+  type PlanFile,
+} from "../data";
 import {
   backdropSchema,
   noteSchema,
@@ -302,26 +308,56 @@ export function Editor({
     } catch (error) {
       stopped.current = true;
       setSaveState("stopped");
-      notifications.show({
-        color: "red",
-        autoClose: false,
-        message:
-          error instanceof AdamRMSError && error.code === "CONFLICT"
-            ? "Someone else has changed this plan, so your changes can't be saved over theirs. Go back to the list and open it again."
-            : `Couldn't save the plan. ${errorMessage(error)}`,
-      });
+      // Changed somewhere else: nothing is written or thrown away until the member chooses.
+      if (error instanceof AdamRMSError && error.code === "CONFLICT")
+        setConflict(true);
+      else
+        notifications.show({
+          color: "red",
+          autoClose: false,
+          message: `Couldn't save the plan. ${errorMessage(error)}`,
+        });
     } finally {
       saving.current = false;
     }
   }, [readOnly]);
 
+  /** Set when a save was refused because the plan was changed somewhere else. */
+  const [conflict, setConflict] = useState(false);
+  const [settling, setSettling] = useState(false);
+  /** Ends a conflict by keeping the member's plan (`mine`) or loading the saved one. */
+  const settle = async (mine: boolean) => {
+    setSettling(true);
+    try {
+      const theirs = await loadPlan(file.current.fileUuid);
+      if (!theirs) throw new Error("The saved file is no longer a plan.");
+      file.current = theirs.file;
+      if (!mine) {
+        // Theirs becomes the newest step, so Undo brings the member's own plan back.
+        saved.current = theirs.plan;
+        setHistory((h) => commit(h, theirs.plan));
+      }
+      stopped.current = false;
+      setConflict(false);
+      if (mine) void save();
+      else setSaveState("saved");
+    } catch (error) {
+      notifications.show({
+        color: "red",
+        message: `Couldn't read the saved plan. ${errorMessage(error)}`,
+      });
+    } finally {
+      setSettling(false);
+    }
+  };
+
   useEffect(() => {
-    if (plan === saved.current || readOnly || stopped.current) return;
+    if (stored === saved.current || readOnly || stopped.current) return;
     setSaveState("unsaved");
     void adamrms().ui.unsaved(true);
     const timer = setTimeout(save, 1200);
     return () => clearTimeout(timer);
-  }, [plan, save, readOnly]);
+  }, [stored, save, readOnly]);
 
   const close = async () => {
     await save();
@@ -1457,6 +1493,38 @@ export function Editor({
         )}
       </Box>
       <Help help={help} tools={TOOLS} />
+      <Modal
+        opened={conflict}
+        onClose={() => {}}
+        withCloseButton={false}
+        closeOnClickOutside={false}
+        closeOnEscape={false}
+        title="This plan was changed somewhere else"
+        centered
+      >
+        <Stack gap="sm">
+          <Text size="sm">
+            Someone else, or AdamRMS AI, saved this plan while you had it open.
+            Your changes haven't been saved. Choose which plan to carry on with.
+          </Text>
+          <Text size="sm" c="dimmed">
+            Keeping yours replaces what they saved. Loading theirs puts your
+            plan one step back, so Undo returns to it.
+          </Text>
+          <Group justify="flex-end">
+            <Button
+              variant="default"
+              loading={settling}
+              onClick={() => settle(false)}
+            >
+              Load their plan
+            </Button>
+            <Button loading={settling} onClick={() => settle(true)}>
+              Keep my plan
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
       <Modal
         opened={!!scaling?.from}
         onClose={() => setScaling(null)}
