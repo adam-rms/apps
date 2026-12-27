@@ -53,6 +53,7 @@ import {
   shownIn,
   type Layout,
 } from "./layout";
+import { checkSpacing } from "../paperwork/spacing";
 import { FONT, PlanDrawing, SELECTED, labelText } from "./PlanDrawing";
 import { anchorNear, dimensionEnds, itemPoints } from "./arrange";
 import { Sheet } from "./Sheet";
@@ -178,6 +179,12 @@ export function Canvas({
   const touches = useRef(new Map<number, Point>());
 
   const shown = preview ?? plan;
+  // Fixtures hung too close together, checked on the plan as it's being dragged so the mark
+  // comes and goes under the pointer. Only real sizes mean anything, so not in the schematic.
+  const spacing = useMemo(
+    () => (layout === "scaled" && !readOnly ? checkSpacing(shown) : []),
+    [shown, layout, readOnly],
+  );
   const chosen = useMemo(() => new Set(selection), [selection]);
 
   useEffect(() => {
@@ -789,6 +796,56 @@ export function Canvas({
                   />
                 );
               })}
+          {/* Fixtures too close to a neighbour. Drawn here and not on the plan, so never printed. */}
+          {[...new Set(spacing.flatMap((issue) => issue.fixtureIds))].map(
+            (id) => {
+              const crowded = shown.fixtures.find((f) => f.id === id);
+              if (!crowded) return null;
+              const place = fixturePlace(crowded, layout, positionsById(shown));
+              const issue =
+                id === single && spacing.find((i) => i.fixtureIds.includes(id));
+              const words = issue
+                ? issue.kind === "FIXTURES_OVERLAP"
+                  ? "Overlaps the next fixture"
+                  : "Too close to the next fixture"
+                : "";
+              return (
+                <g key={id} pointerEvents="none" data-crowded={id}>
+                  <circle
+                    {...cxy(place.at)}
+                    r={px(13)}
+                    fill="none"
+                    stroke="#f59f00"
+                    strokeWidth={px(2)}
+                    strokeDasharray={`${px(4)} ${px(3)}`}
+                  />
+                  {words && (
+                    <g
+                      transform={`translate(${place.at.x} ${place.at.y}) scale(1 -1)`}
+                    >
+                      <rect
+                        x={px(16)}
+                        y={px(14)}
+                        width={px(words.length * 6.6 + 14)}
+                        height={px(20)}
+                        rx={px(4)}
+                        fill="#f59f00"
+                      />
+                      <text
+                        x={px(23)}
+                        y={px(28)}
+                        fontSize={px(12)}
+                        fontFamily={FONT}
+                        fill="#000000"
+                      >
+                        {words}
+                      </text>
+                    </g>
+                  )}
+                </g>
+              );
+            },
+          )}
           {/* The position a fixture hangs on, or is about to. */}
           {[catching?.id, !catching && fixture ? fixture.positionId : null].map(
             (id) => {
