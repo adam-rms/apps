@@ -64,6 +64,11 @@ function rig(): PlanDocument {
 
 const fixture = (plan: PlanDocument, id: string) =>
   plan.fixtures.find((f) => f.id === id)!;
+import { gelColour, isDark } from "../src/canvas/gels";
+import { pathBounds } from "../src/canvas/geometry";
+import { placeLabel, placeOf, symbolReach } from "../src/canvas/labels";
+import { formatHeight, formatLength, parseLength } from "../src/canvas/units";
+import { fixtureTypeSchema } from "../src/model";
 
 describe("geometry", () => {
   const bent = [
@@ -321,5 +326,147 @@ describe("arranging", () => {
     const spaced = distributeItems(plan, ["a", "b", "free"], "x", "scaled");
     expect(plan.fixtures.map((f) => f.at.x)).toEqual([-4000, 1000, 0]);
     expect(spaced.fixtures.map((f) => f.at.x)).toEqual([-4000, 1000, -1500]);
+  });
+});
+
+describe("lengths", () => {
+  it("shows millimetres, or feet and inches to the half inch", () => {
+    expect(formatLength(2400, "metric")).toBe("2400 mm");
+    expect(formatLength(2400.25, "metric")).toBe("2400.3 mm");
+    expect(formatLength(2590.8, "imperial")).toBe(`8' 6"`);
+    expect(formatLength(-2400, "imperial")).toBe(`-7' 10 1/2"`);
+    expect(formatLength(0, "imperial")).toBe(`0' 0"`);
+    expect(formatHeight(6500, "metric")).toBe("6.5 m");
+  });
+
+  it("reads a length typed in either", () => {
+    expect(parseLength("2400", "metric")).toBe(2400);
+    expect(parseLength("2.4m", "metric")).toBe(2400);
+    expect(parseLength("2,4 m", "metric")).toBe(2400);
+    expect(parseLength("30 cm", "imperial")).toBe(300);
+    expect(parseLength("8'", "metric")).toBeCloseTo(2438.4);
+    expect(parseLength(`8' 6"`, "metric")).toBeCloseTo(2590.8);
+    expect(parseLength("8ft 6in", "metric")).toBeCloseTo(2590.8);
+    expect(parseLength("8' 6", "imperial")).toBeCloseTo(2590.8);
+    expect(parseLength(`7' 10 1/2"`, "imperial")).toBeCloseTo(2400.3);
+    expect(parseLength("8", "imperial")).toBeCloseTo(2438.4);
+    expect(parseLength("-500mm", "imperial")).toBe(-500);
+  });
+
+  it("reads back what it shows", () => {
+    for (const mm of [0, 304.8, 2590.8, -1524])
+      expect(parseLength(formatLength(mm, "imperial"), "imperial")).toBeCloseTo(
+        mm,
+      );
+    expect(parseLength(formatLength(1234.5, "metric"), "imperial")).toBe(
+      1234.5,
+    );
+  });
+
+  it("refuses what isn't a length", () => {
+    for (const text of ["", "abc", "2 4", "5 furlongs", '1/0"', "m"])
+      expect(parseLength(text, "metric")).toBeNull();
+  });
+});
+
+describe("labels round a symbol", () => {
+  const type = fixtureTypeSchema.parse({
+    id: "t",
+    name: "Profile",
+    // 300 wide, reaching 400 in front of its hanging point and 200 behind.
+    symbol: { path: "M-150 -200 H150 V400 h-300 Z" },
+  });
+
+  it("measures a symbol from its path, relative commands and all", () => {
+    expect(pathBounds(type.symbol.path)).toEqual({
+      x0: -150,
+      y0: -200,
+      x1: 150,
+      y1: 400,
+    });
+    expect(pathBounds("M0 0 C10 20 30 40 50 0 a5 5 0 0 1 10 10")).toEqual({
+      x0: 0,
+      y0: 0,
+      x1: 60,
+      y1: 40,
+    });
+    expect(pathBounds("")).toBeNull();
+    expect(symbolReach(type)).toEqual({ front: 400, back: 200, side: 150 });
+  });
+
+  it("puts a label clear of the symbol on the side asked for", () => {
+    for (const place of [
+      "front",
+      "behind",
+      "left",
+      "right",
+      "inside",
+    ] as const) {
+      const [slot] = placeLabel(type, "channel", place, 50);
+      expect(placeOf(type, slot)).toBe(place);
+    }
+    expect(
+      placeLabel(type, "channel", "front", 50)[0].offset.y,
+    ).toBeGreaterThan(400);
+  });
+
+  it("stacks labels that share a side, and keeps the others where they were", () => {
+    let labels = placeLabel(type, "channel", "front", 50);
+    labels = placeLabel({ ...type, labels }, "colour", "front", 50);
+    labels = placeLabel({ ...type, labels }, "unit", "behind", 50);
+    const at = (field: string) => labels.find((l) => l.field === field)!.offset;
+    expect(at("colour").y).toBeGreaterThan(at("channel").y);
+    expect(at("unit").y).toBeLessThan(-200);
+
+    const moved = placeLabel({ ...type, labels }, "channel", "left", 50);
+    expect(moved.map((l) => l.field).sort()).toEqual([
+      "channel",
+      "colour",
+      "unit",
+    ]);
+    // The colour closes up to where the channel was.
+    expect(moved.find((l) => l.field === "colour")!.offset).toEqual(
+      at("channel"),
+    );
+  });
+
+  it("takes a label off, keeping a frame it was given when it moves", () => {
+    const labels = placeLabel(type, "channel", "front", 50).map((l) => ({
+      ...l,
+      frame: "hexagon" as const,
+    }));
+    expect(
+      placeLabel({ ...type, labels }, "channel", "behind", 50)[0].frame,
+    ).toBe("hexagon");
+    expect(placeLabel({ ...type, labels }, "channel", null, 50)).toEqual([]);
+  });
+});
+
+describe("gel colours", () => {
+  it("reads the usual ways of writing a gel number", () => {
+    const lee = gelColour("L201");
+    expect(lee).toMatch(/^#[0-9a-f]{6}$/);
+    for (const written of ["201", "l201", "Lee 201", "L 201", "E201", "L-201"])
+      expect(gelColour(written)).toBe(lee);
+    expect(gelColour("R02")).toBe(gelColour("Rosco 2"));
+    expect(gelColour("R02")).not.toBe(gelColour("L002"));
+    expect(gelColour("L079")).toBe(gelColour("79"));
+  });
+
+  it("uses the first gel it knows of several", () => {
+    expect(gelColour("L201 + L253")).toBe(gelColour("L201"));
+    expect(gelColour("L9999 / R80")).toBe(gelColour("R80"));
+    expect(gelColour("L201 and frost")).toBe(gelColour("L201"));
+  });
+
+  it("gives nothing for what it doesn't know", () => {
+    for (const written of ["", "O/W", "N/C", "L9999", "G990", "warm", "L20x"])
+      expect(gelColour(written)).toBeNull();
+  });
+
+  it("knows a dark colour from a light one", () => {
+    expect(isDark(gelColour("L181")!)).toBe(true);
+    expect(isDark(gelColour("L201")!)).toBe(false);
+    expect(isDark("#ffffff")).toBe(false);
   });
 });

@@ -46,17 +46,27 @@ export function PrintedSheet({
   );
 }
 
+/** Sheets a plan can be fitted to, short side first, in millimetres. */
+export const FIT_PAPER = { A4: [210, 297], A3: [297, 420] } as const;
+
 /** Draws the plan's sheet into a PDF and returns its bytes. */
 export async function planPdf(
   plan: PlanDocument,
   layout: Layout,
   images?: Readonly<Record<string, string>>,
+  /** A smaller sheet to fit the whole plan on, such as A4 for a desk printer. Not at scale. */
+  fitTo?: keyof typeof FIT_PAPER,
 ): Promise<ArrayBuffer> {
   const { widthPaperMm: width, heightPaperMm: height } = plan.page;
+  const wide = width > height;
+  const [short, long] = fitTo ? FIT_PAPER[fitTo] : [0, 0];
+  const pageWidth = fitTo ? (wide ? long : short) : width;
+  const pageHeight = fitTo ? (wide ? short : long) : height;
+  const shrink = Math.min(pageWidth / width, pageHeight / height);
   const doc = new jsPDF({
     unit: "mm",
-    format: [width, height],
-    orientation: width > height ? "landscape" : "portrait",
+    format: [pageWidth, pageHeight],
+    orientation: wide ? "landscape" : "portrait",
     compress: true,
   });
   doc.setProperties({ title: plan.name, creator: "AdamRMS" });
@@ -71,7 +81,12 @@ export async function planPdf(
     flushSync(() =>
       root.render(<PrintedSheet plan={plan} layout={layout} images={images} />),
     );
-    await doc.svg(holder.firstElementChild!, { x: 0, y: 0, width, height });
+    await doc.svg(holder.firstElementChild!, {
+      x: (pageWidth - width * shrink) / 2,
+      y: (pageHeight - height * shrink) / 2,
+      width: width * shrink,
+      height: height * shrink,
+    });
   } finally {
     root.unmount();
     holder.remove();

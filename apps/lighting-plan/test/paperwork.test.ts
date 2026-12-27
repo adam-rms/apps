@@ -603,7 +603,12 @@ describe("readability", () => {
     const plan = labelled();
     plan.positions[0].nameShown = "start";
     const texts = planTexts(plan, "scaled");
-    expect(texts.map((text) => text.text)).toEqual(["LX 1", "10", "2", "(45)"]);
+    expect(texts.map((text) => text.text)).toEqual([
+      "LX 1 (6 m)",
+      "10",
+      "2",
+      "(45)",
+    ]);
     // Fixture a is at x 3000 on LX 1, at 1:50.
     expect(texts[1]).toMatchObject({
       ownerId: "a",

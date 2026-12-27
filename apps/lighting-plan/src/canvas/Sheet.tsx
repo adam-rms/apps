@@ -2,6 +2,7 @@
 // in the plan's frame like the plan itself (see PlanDrawing.tsx), so it prints as it's shown.
 import type { PlanDocument, Point } from "../model";
 import { PlanText } from "./PlanDrawing";
+import { FIELD_NAMES, symbolReach } from "./labels";
 import { sheet, type Layout } from "./layout";
 
 const BLOCK_WIDTH = 95;
@@ -74,7 +75,16 @@ export function Sheet({
   for (const fixture of plan.fixtures)
     used.set(fixture.typeId, (used.get(fixture.typeId) ?? 0) + 1);
   const key = plan.fixtureTypes.filter((type) => used.has(type.id));
-  const keyHeight = s(key.length * KEY_ROW + 8);
+  // A sample of the most used type, with each label's name written where that label prints.
+  const sample = [...key]
+    .filter((type) => type.labels.length)
+    .sort((a, b) => used.get(b.id)! - used.get(a.id)!)[0];
+  const reach = sample && symbolReach(sample);
+  const offsets = sample?.labels.map((slot) => slot.offset) ?? [];
+  const sampleTop = Math.max(reach?.front ?? 0, ...offsets.map((o) => o.y));
+  const sampleBottom = Math.max(reach?.back ?? 0, ...offsets.map((o) => -o.y));
+  const sampleHeight = sample ? sampleTop + sampleBottom + s(12) : 0;
+  const keyHeight = s(key.length * KEY_ROW + 8) + sampleHeight;
   const keyBottom = atBottom
     ? blockBottom + blockHeight
     : blockBottom - keyHeight;
@@ -156,6 +166,34 @@ export function Sheet({
               </g>
             );
           })}
+          {sample && (
+            <g>
+              {text(
+                { x: blockLeft + s(2), y: keyBottom + sampleHeight - s(4) },
+                "Labels",
+                3,
+                true,
+              )}
+              <use
+                href={`#${symbolPrefix}${sample.id}`}
+                transform={`translate(${blockLeft + s(BLOCK_WIDTH / 2)} ${keyBottom + sampleBottom + s(3)})`}
+                fill="#ffffff"
+                stroke="#000000"
+              />
+              {sample.labels.map((slot) => (
+                <PlanText
+                  key={slot.field}
+                  at={{
+                    x: blockLeft + s(BLOCK_WIDTH / 2) + slot.offset.x,
+                    y: keyBottom + sampleBottom + s(3) + slot.offset.y,
+                  }}
+                  size={s(2)}
+                >
+                  {FIELD_NAMES[slot.field]}
+                </PlanText>
+              ))}
+            </g>
+          )}
         </g>
       )}
     </g>

@@ -19,6 +19,7 @@ import {
   positionSchema,
   shapeSchema,
   uid,
+  type FixtureField,
   type PlanDocument,
   type Point,
 } from "../model";
@@ -52,7 +53,7 @@ import {
   shownIn,
   type Layout,
 } from "./layout";
-import { PlanDrawing, SELECTED } from "./PlanDrawing";
+import { FONT, PlanDrawing, SELECTED, labelText } from "./PlanDrawing";
 import { Sheet } from "./Sheet";
 
 export type Tool =
@@ -130,6 +131,7 @@ type Drag =
   | { kind: "point"; id: string; index: number }
   /** A corner of a rectangle or ellipse is dragged, and the corner opposite stays put. */
   | { kind: "resize"; id: string; fixed: Point }
+  | { kind: "label"; id: string; field: FixtureField }
   | { kind: "box"; start: Point; current: Point; adding: boolean }
   | { kind: "draw"; start: Point; current: Point };
 
@@ -158,6 +160,10 @@ export function Canvas({
   const [view, setView] = useState<View>({ cx: 0, cy: 0, k: 0.05 });
   const [preview, setPreview] = useState<PlanDocument | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
+  /** The position a fixture being dragged or placed will hang on, and where on it. */
+  const [catching, setCatching] = useState<{ id: string; at: Point } | null>(
+    null,
+  );
   /** The view a gesture has reached, shown by moving the drawn SVG until it's drawn again. */
   const live = useRef<View | null>(null);
   const settle = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -330,6 +336,12 @@ export function Canvas({
           centre: drawn.at,
           from: drawn.rotation,
         });
+      } else if (handle.getAttribute("data-handle") === "label") {
+        setDrag({
+          kind: "label",
+          id,
+          field: handle.getAttribute("data-field") as FixtureField,
+        });
       } else if (handle.getAttribute("data-handle") === "resize") {
         const corners = shapePoints(plan.shapes.find((sh) => sh.id === id)!);
         const index = Number(handle.getAttribute("data-index"));
@@ -405,7 +417,16 @@ export function Canvas({
   const onPointerMove = (e: React.PointerEvent) => {
     if (touches.current.has(e.pointerId))
       touches.current.set(e.pointerId, local(e));
-    if (!drag) return;
+    if (!drag) {
+      // With the fixture tool, show which position a click here would hang the fixture on.
+      const hung =
+        tool === "fixture" && !readOnly && !e.altKey
+          ? nearestPosition(plan, toPlan(local(e)), layout, SNAP_PX / view.k)
+          : null;
+      if (hung || catching)
+        setCatching(hung && { id: hung.position.id, at: hung.on.point });
+      return;
+    }
     const screen = local(e);
     const at = toPlan(screen);
     switch (drag.kind) {
@@ -453,6 +474,7 @@ export function Canvas({
             : null;
         if (hung && drag.fixtureAt) delta = sub(hung.on.point, drag.fixtureAt);
         else delta = snap(delta, e);
+        setCatching(hung && { id: hung.position.id, at: hung.on.point });
         drag.moved = true;
         setPreview(moveItems(plan, drag.ids, delta, layout, ON_POSITION_MM));
         return;
@@ -470,6 +492,23 @@ export function Canvas({
       case "resize":
         setPreview(resizeShape(plan, drag.id, drag.fixed, snap(at, e)));
         return;
+      case "label": {
+        const moved = plan.fixtures.find((f) => f.id === drag.id)!;
+        const place = fixturePlace(moved, layout, positionsById(plan));
+        const offset = rotate(sub(at, place.at), -place.rotation);
+        setPreview({
+          ...plan,
+          fixtures: plan.fixtures.map((f) =>
+            f === moved
+              ? {
+                  ...f,
+                  labelOffsets: { ...f.labelOffsets, [drag.field]: offset },
+                }
+              : f,
+          ),
+        });
+        return;
+      }
       case "box":
         setDrag({ ...drag, current: at });
         return;
@@ -486,6 +525,7 @@ export function Canvas({
     touches.current.delete(e.pointerId);
     const ended = drag;
     if (!ended) return;
+    setCatching(null);
     if (ended.kind === "pinch" && touches.current.size > 0) {
       // One finger is still down: carry on as a pan from where the pinch got to.
       commitView();
@@ -510,6 +550,9 @@ export function Canvas({
       case "point":
       case "resize":
         if (preview) onChange(preview, "Reshape");
+        break;
+      case "label":
+        if (preview) onChange(preview, "Move label");
         break;
       case "box": {
         const box = boxFrom(ended.start, ended.current);
@@ -673,6 +716,77 @@ export function Canvas({
             />
           </g>
 
+          {/* Fixtures on no position, marked so they're easy to find. */}
+          {!readOnly &&
+            shown.fixtures
+              .filter((f) => f.positionId === null && editable.has(f.id))
+              .map((f) => {
+                const place = fixturePlace(f, layout, positionsById(shown));
+                return (
+                  <circle
+                    key={f.id}
+                    {...cxy(place.at)}
+                    r={px(4)}
+                    fill="#fd7e14"
+                    stroke="#ffffff"
+                    strokeWidth={px(1)}
+                    pointerEvents="none"
+                  />
+                );
+              })}
+          {/* The position a fixture hangs on, or is about to. */}
+          {[catching?.id, !catching && fixture ? fixture.positionId : null].map(
+            (id) => {
+              const held = id && shown.positions.find((p) => p.id === id);
+              if (!held) return null;
+              const path = positionPath(held, layout);
+              const label = catching?.at ?? path[0];
+              return (
+                <g key={held.id} pointerEvents="none">
+                  {path.length > 1 ? (
+                    <polyline
+                      points={path.map((p) => `${p.x},${p.y}`).join(" ")}
+                      fill="none"
+                      stroke={SELECTED}
+                      strokeOpacity={catching ? 0.45 : 0.25}
+                      strokeWidth={Math.max(held.widthMm, 0) + px(10)}
+                      strokeLinecap="round"
+                    />
+                  ) : (
+                    <circle
+                      {...cxy(path[0])}
+                      r={px(16)}
+                      fill={SELECTED}
+                      fillOpacity={catching ? 0.45 : 0.25}
+                    />
+                  )}
+                  {catching && (
+                    <g
+                      transform={`translate(${label.x} ${label.y}) scale(1 -1)`}
+                    >
+                      <rect
+                        x={px(12)}
+                        y={px(-34)}
+                        width={px(held.name.length * 7 + 34)}
+                        height={px(20)}
+                        rx={px(4)}
+                        fill={SELECTED}
+                      />
+                      <text
+                        x={px(18)}
+                        y={px(-20)}
+                        fontSize={px(12)}
+                        fontFamily={FONT}
+                        fill="#ffffff"
+                      >
+                        {`On ${held.name}`}
+                      </text>
+                    </g>
+                  )}
+                </g>
+              );
+            },
+          )}
           {!readOnly && fixtureDrawn && fixture && (
             <g>
               <line
@@ -705,6 +819,48 @@ export function Canvas({
               />
             </g>
           )}
+          {!readOnly &&
+            fixtureDrawn &&
+            fixture &&
+            shown.fixtureTypes
+              .find((type) => type.id === fixture.typeId)
+              ?.labels.filter(
+                (slot) =>
+                  labelText(fixture, slot.field) &&
+                  !fixture.hiddenLabels.includes(slot.field),
+              )
+              .map((slot) => {
+                const at = add(
+                  fixtureDrawn.at,
+                  rotate(
+                    fixture.labelOffsets[slot.field] ?? slot.offset,
+                    fixtureDrawn.rotation,
+                  ),
+                );
+                const half = Math.max(
+                  px(8),
+                  slot.sizePaperMm * paper.scale * 0.9,
+                );
+                return (
+                  <rect
+                    key={slot.field}
+                    data-handle="label"
+                    data-for={fixture.id}
+                    data-field={slot.field}
+                    x={at.x - half}
+                    y={at.y - half}
+                    width={half * 2}
+                    height={half * 2}
+                    rx={px(3)}
+                    fill="#ffffff"
+                    fillOpacity={0}
+                    stroke={SELECTED}
+                    strokeWidth={px(1)}
+                    strokeDasharray={`${px(3)} ${px(2)}`}
+                    style={{ cursor: "move" }}
+                  />
+                );
+              })}
           {!readOnly &&
             single &&
             handlePoints.length > 1 &&

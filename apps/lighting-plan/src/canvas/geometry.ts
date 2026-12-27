@@ -152,3 +152,70 @@ export function roughPathPoints(d: string): Point[] {
     points.push({ x: numbers[i], y: numbers[i + 1] });
   return points;
 }
+
+/**
+ * The box round SVG path data, taking curves' control points as if the line reached them and
+ * arcs as their end points. A little generous for curves, which suits spacing labels off a
+ * symbol.
+ */
+export function pathBounds(d: string): Box | null {
+  const tokens = d.match(/[a-z]|-?\d*\.?\d+(?:e[-+]?\d+)?/gi) ?? [];
+  const points: Point[] = [];
+  let at = { x: 0, y: 0 };
+  let start = at;
+  let command = "";
+  let i = 0;
+  const number = () => Number(tokens[i++]);
+  while (i < tokens.length) {
+    if (/[a-z]/i.test(tokens[i])) command = tokens[i++];
+    else if (!command) break;
+    const relative = command === command.toLowerCase();
+    const point = () => {
+      const x = number();
+      const y = number();
+      return relative ? { x: at.x + x, y: at.y + y } : { x, y };
+    };
+    switch (command.toUpperCase()) {
+      case "Z":
+        at = start;
+        continue;
+      case "H": {
+        const x = number();
+        at = { x: relative ? at.x + x : x, y: at.y };
+        break;
+      }
+      case "V": {
+        const y = number();
+        at = { x: at.x, y: relative ? at.y + y : y };
+        break;
+      }
+      case "C": {
+        const a = point();
+        const b = point();
+        points.push(a, b);
+        at = point();
+        break;
+      }
+      case "S":
+      case "Q":
+        points.push(point());
+        at = point();
+        break;
+      case "A":
+        i += 5;
+        at = point();
+        break;
+      case "M":
+        at = point();
+        start = at;
+        // Further pairs after a move are lines.
+        command = relative ? "l" : "L";
+        break;
+      default:
+        at = point();
+    }
+    if (!Number.isFinite(at.x) || !Number.isFinite(at.y)) return null;
+    points.push(at);
+  }
+  return points.length ? boxOf(points) : null;
+}

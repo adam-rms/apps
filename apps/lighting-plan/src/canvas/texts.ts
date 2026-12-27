@@ -11,6 +11,7 @@ import {
   shownIn,
   type Layout,
 } from "./layout";
+import { positionNameText } from "./units";
 
 /** The size a position's name is written at, on paper. */
 export const POSITION_NAME_PAPER_MM = 3;
@@ -83,7 +84,7 @@ export function planTexts(
         texts.push({
           ownerId: position.id,
           kind: "position-name",
-          text: position.name,
+          text: positionNameText(position, plan.page.units),
           at: add(tip, {
             x: direction.x * size,
             y: direction.y * size * (sideways ? 1.2 : 1),
