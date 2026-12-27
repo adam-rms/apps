@@ -105,7 +105,7 @@ export default function App() {
         autoClose: warnings.length ? false : undefined,
         title: "Plan imported.",
         message: [
-          `${plan.fixtures.length} fixtures on ${plan.positions.length} positions.`,
+          `${plan.fixtures.length} ${plan.fixtures.length === 1 ? "fixture" : "fixtures"} on ${plan.positions.length} ${plan.positions.length === 1 ? "position" : "positions"}.`,
           ...warnings,
         ].join(" "),
       });
