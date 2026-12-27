@@ -125,6 +125,12 @@ class AdamRMSPage {
        * Moving to another tab of the project closes the page without asking, so save as you go.
        */
       unsaved: (unsaved) => this.request("ui.unsaved", { unsaved }),
+      /**
+       * Asks the member to scan a barcode or QR code. AdamRMS opens its own scanner, which says
+       * which App asked. Gives `{ value }`, or `null` if the member closed it without scanning.
+       * A page can't use the camera itself.
+       */
+      scan: () => this.request("ui.scan"),
     };
   }
 

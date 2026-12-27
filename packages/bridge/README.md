@@ -33,7 +33,7 @@ try {
 }
 ```
 
-It also has `storage.member` (values for the member alone), `files` (the record's files), `thumbnails`, `ui.openLink`, `ui.unsaved`, `navigate` and `onPath`. Each is typed and described in `adamrms-app.d.ts`.
+It also has `storage.member` (values for the member alone), `files` (the record's files), `thumbnails`, `ui.openLink`, `ui.unsaved`, `ui.scan`, `navigate` and `onPath`. Each is typed and described in `adamrms-app.d.ts`.
 
 Bundle it into your page's files: a page can't load anything from AdamRMS or the web. If you don't use npm, download `adamrms-app.js` from https://adam-rms.com/app-pages/adamrms-app.js and load it as a module.
 
