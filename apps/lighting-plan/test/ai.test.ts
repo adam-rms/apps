@@ -185,6 +185,85 @@ describe("editing", () => {
     );
   });
 
+  test("adding fixtures leaves the units already on the position alone", async () => {
+    const { files, ref, plan } = await example();
+    const bar = plan().positions.find((p) => p.name === "LX 1")!;
+    const before = plan().fixtures.filter((f) => f.positionId === bar.id);
+    expect(before.length).toBeGreaterThan(1);
+    // Units that aren't a plain count, such as dimmer numbers.
+    await fn.edit(
+      {
+        ...ref,
+        steps: before.map((fixture, index) => ({
+          do: "set-fixtures",
+          fixtures: { ids: [fixture.id] },
+          set: { unit: `D${40 - index}` },
+        })),
+      },
+      files,
+    );
+    const units = () =>
+      Object.fromEntries(
+        plan()
+          .fixtures.filter((f) => f.positionId === bar.id)
+          .map((f) => [f.id, f.unit]),
+      );
+    const kept = units();
+
+    const add = {
+      do: "add-fixtures",
+      type: "generic-par-64",
+      position: "LX 1",
+    };
+    const added = await fn.edit(
+      { ...ref, steps: [{ ...add, along: [100] }] },
+      files,
+    );
+    const [id] = added.steps[0].ids!;
+    expect(units()).toEqual({ ...kept, [id]: "" });
+    expect(added.steps[0].did).toMatch(/units left alone/);
+
+    const quiet = await fn.edit(
+      { ...ref, steps: [{ ...add, along: [200], numberUnits: false }] },
+      files,
+    );
+    expect(units()).toEqual({
+      ...kept,
+      [id]: "",
+      [quiet.steps[0].ids![0]]: "",
+    });
+    expect(quiet.steps[0].did).not.toMatch(/units/);
+
+    // Only when asked are the units already there counted again.
+    await fn.edit(
+      { ...ref, steps: [{ ...add, along: [300], numberUnits: true }] },
+      files,
+    );
+    expect(Object.values(units()).sort()).toEqual(
+      Object.keys(units())
+        .map((_, index) => String(index + 1))
+        .sort(),
+    );
+
+    // An empty position is numbered, as nothing there can change.
+    await fn.edit(
+      {
+        ...ref,
+        steps: [
+          { do: "add-position", name: "LX 9", y: 9000, length: 6000 },
+          { ...add, position: "LX 9", count: 3 },
+        ],
+      },
+      files,
+    );
+    const lx9 = plan().positions.find((p) => p.name === "LX 9")!;
+    expect(
+      plan()
+        .fixtures.filter((f) => f.positionId === lx9.id)
+        .map((f) => f.unit),
+    ).toEqual(["1", "2", "3"]);
+  });
+
   test("changes nothing when one step can't be done, and says which", async () => {
     const { files, ref, stored } = await example();
     const before = stored.get(ref.plan)!.text;

@@ -346,7 +346,7 @@ const STEPS = {
         .boolean()
         .optional()
         .describe(
-          "Whether to number the position's units again afterwards, from the end it numbers from. true if left out",
+          "true numbers every unit on the position again afterwards, from the end it numbers from, which changes the unit numbers of fixtures already there. false leaves every unit alone, and the new fixtures have none. If left out, units are numbered only when the position was empty before, so fixtures already hanging always keep theirs",
         ),
       set: fixtureSet
         .optional()
@@ -1167,7 +1167,19 @@ const DO: {
     next = setOnFixtures(next, ids, set);
 
     const said: string[] = [];
-    if (position && step.numberUnits !== false) {
+    // Fixtures already hanging keep their unit numbers unless the step asks: they are often what
+    // the patch or the dimmers are written against.
+    const hungBefore = position
+      ? next.fixtures.filter(
+          (fixture) =>
+            fixture.positionId === position.id && !ids.includes(fixture.id),
+        ).length
+      : 0;
+    if (position && step.numberUnits === undefined && hungBefore > 0)
+      said.push(
+        `units left alone, as ${hungBefore} already hung there: give the new ones a unit with \`set\`, or number the whole position again with \`numberUnits: true\``,
+      );
+    if (position && (step.numberUnits ?? hungBefore === 0)) {
       if (position.path.length > 1) next = renumberUnits(next, [position.id]);
       else {
         // On a boom, unit 1 is the highest.
@@ -1186,7 +1198,7 @@ const DO: {
           ),
         };
       }
-      said.push("units numbered again");
+      said.push(hungBefore > 0 ? "units numbered again" : "units numbered");
     }
     const rows = () => {
       const chosen = new Set(ids);

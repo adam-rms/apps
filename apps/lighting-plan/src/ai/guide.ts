@@ -36,6 +36,7 @@ Choose fixtures with \`symbols\`, which searches the library by name, maker or k
 - A fixture's front is where its light comes out. Front light points \`upstage\`, backlight \`downstage\`, and side light across the stage. \`focusAt\` turns each fixture to face a point.
 - Leave at least 450 mm between fixtures on a bar, more for moving lights.
 - Give every light a channel, and patch addresses with \`addressFrom\` or a \`number\` step, so the hookup is complete. Say what each group is for with \`purpose\`.
+- Unit numbers belong to whoever made the plan. Some count each bar from 1, others write a dimmer or socket number there. Adding fixtures to a position that already has some never changes the units there, and the new ones have none: set theirs, or count the whole position again with a \`renumber-units\` step only if that is how the plan numbers them.
 - Finish with \`set-info\` for the title block and \`set-page\` with \`fit: true\`, so everything is on the sheet.
 
 ## Choosing fixtures in a step
@@ -144,6 +145,7 @@ const EXAMPLE = {
         addressFrom: 31,
         set: { colour: "L202", purpose: "Side light SL" },
       },
+      { do: "renumber-units", positions: ["LX 1"] },
       {
         do: "set-type",
         type: "etc-source-four-26",
