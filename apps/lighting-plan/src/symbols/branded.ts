@@ -926,7 +926,7 @@ export const BRANDED: LibraryEntry[] = [
   },
   {
     key: "look-solutions-unique-2",
-    name: "Look Solutions Unique 2",
+    name: "Look Solutions Unique 2.1",
     shortName: "Unique 2",
     manufacturer: "Look Solutions",
     category: "atmosphere",
@@ -938,6 +938,23 @@ export const BRANDED: LibraryEntry[] = [
       {
         url: "https://www.fullcompass.com/common/files/20954-LookSolutionsUniqueHazer21SpecSheet.pdf",
         gives: "dimensions, weight, power",
+      },
+    ],
+  },
+  {
+    key: "look-solutions-viper-nt",
+    name: "Look Solutions Viper NT",
+    shortName: "Viper NT",
+    manufacturer: "Look Solutions",
+    category: "atmosphere",
+    draw: { family: "atmosphere", length: 470, width: 230, waves: 1 },
+    sizeFrom: "published",
+    weightKg: 8.3,
+    wattage: 1300,
+    sources: [
+      {
+        url: "https://www.thomann.co.uk/look_viper_nt_13_kw_fog_machine.htm",
+        gives: "dimensions, weight without fluid, power",
       },
     ],
   },

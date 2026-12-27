@@ -45,8 +45,35 @@ export interface SymbolSpec {
   canLength?: number;
   /** A half top hat. */
   half?: boolean;
-  /** Which mark: something fitted inside a light, drawn beside it. */
-  kind?: "iris" | "gobo" | "rotator" | "donut";
+  /**
+   * Which one of a family that draws several things: a mark for something fitted inside a light,
+   * a kind of box, desk, screen or rack unit, or a small item's icon.
+   */
+  kind?:
+    | "iris"
+    | "gobo"
+    | "rotator"
+    | "donut"
+    | "wheel"
+    | "case"
+    | "rack"
+    | "trolley"
+    | "sub"
+    | "receiver"
+    | "handheld"
+    | "headset"
+    | "bodypack"
+    | "pouch"
+    | "battery"
+    | "charger"
+    | "antenna"
+    | "strap"
+    | "adapter"
+    | "clamp"
+    | "railClamp"
+    | "tubeAdapter"
+    | "holder"
+    | "legClamp";
 }
 
 /** A drawn symbol. */
@@ -896,6 +923,257 @@ function parBar({
   });
 }
 
+// --- Things that aren't lights: staging, sound, screens, desks and the small things with them ---
+
+/** A staging platform: its edge, a cross from corner to corner, and a pocket for a leg in each corner. */
+function deck({ length: L, width: W }: SymbolSpec): Drawn {
+  const h = W / 2;
+  const d = L / 2;
+  const body = new Path().rect(-h, -d, h, d);
+  const det = new Path().line(-h, -d, h, d).line(-h, d, h, -d);
+  const leg = 60;
+  const inset = 20;
+  for (const sx of [-1, 1])
+    for (const sy of [-1, 1]) {
+      const x = sx * (h - inset - leg / 2);
+      const y = sy * (d - inset - leg / 2);
+      det.rect(x - leg / 2, y - leg / 2, x + leg / 2, y + leg / 2);
+    }
+  return finish(body, det, { x: 0, y: d * 0.55, r: Math.min(h, d) * 0.2 });
+}
+
+/** A platform's leg, seen from above: its square section, and the sweep of a castor where it has one. */
+function leg({ width: W, kind }: SymbolSpec): Drawn {
+  const h = W / 2;
+  const body = new Path().rect(-h, -h, h, h);
+  const det = new Path();
+  if (kind === "wheel") det.circle(0, 0, 50);
+  else det.line(-h, -h, h, h).line(-h, h, h, -h);
+  return finish(body, det, { x: 0, y: 0, r: h * 0.3 });
+}
+
+/** A handrail: its tube, with a tick where each post stands. */
+function rail({ length: L, width: W }: SymbolSpec): Drawn {
+  const h = W / 2;
+  const d = L / 2;
+  const body = new Path().rect(-h, -d, h, d);
+  const det = new Path();
+  for (const x of [-h + d, 0, h - d]) det.line(x, -d * 3.5, x, d * 3.5);
+  return finish(body, det, { x: h * 0.5, y: 0, r: d * 0.8 });
+}
+
+/** A case, rack, trolley or subwoofer: a box, with lines that say which. */
+function box({ length: L, width: W, kind }: SymbolSpec): Drawn {
+  const h = W / 2;
+  const d = L / 2;
+  const m = Math.min(W, L);
+  const body = new Path().rect(-h, -d, h, d, m * 0.03);
+  const det = new Path();
+  if (kind === "rack") {
+    det.line(-h, -d + L * 0.08, h, -d + L * 0.08);
+    det.line(-h, d - L * 0.08, h, d - L * 0.08);
+    for (const sx of [-1, 1]) {
+      const x = sx * (h - m * 0.09);
+      det.rect(x - m * 0.03, -d + L * 0.11, x + m * 0.03, -d + L * 0.2);
+    }
+  } else if (kind === "trolley") {
+    for (let i = 1; i < 6; i++)
+      det.line(-h, -d + (L * i) / 6, h, -d + (L * i) / 6);
+  } else if (kind === "sub") {
+    det.circle(0, 0, m * 0.36);
+    det.line(-h, -d + L * 0.06, h, -d + L * 0.06);
+  } else {
+    const c = m * 0.14;
+    for (const sx of [-1, 1])
+      for (const sy of [-1, 1])
+        det.line(sx * (h - c), sy * d, sx * h, sy * (d - c));
+    for (const sx of [-1, 1])
+      det.rect(
+        sx * h * 0.5 - m * 0.05,
+        -d,
+        sx * h * 0.5 + m * 0.05,
+        -d + m * 0.07,
+      );
+  }
+  return finish(body, det, { x: 0, y: d * 0.45, r: m * 0.12 });
+}
+
+/** A control desk: faders along the operator's edge, at the back, and a strip for its screens or meters. */
+function desk({ length: L, width: W, cells }: SymbolSpec): Drawn {
+  const h = W / 2;
+  const d = L / 2;
+  const body = new Path().rect(-h, -d, h, d, Math.min(W, L) * 0.04);
+  const det = new Path().line(-h, -d + L * 0.28, h, -d + L * 0.28);
+  const count = cells ?? Math.max(4, Math.min(24, Math.round(W / 40)));
+  const step = (W * 0.86) / count;
+  for (let i = 0; i < count; i++) {
+    const x = -W * 0.43 + step * (i + 0.5);
+    det.line(x, d - L * 0.4, x, d - L * 0.1);
+  }
+  return finish(body, det, { x: 0, y: -d + L * 0.14, r: L * 0.1 });
+}
+
+/** A screen from above: the thin panel, a mark on the side you watch from, and its stand. */
+function display({
+  length: L,
+  width: W,
+  baseWidth,
+  baseDepth,
+}: SymbolSpec): Drawn {
+  const h = W / 2;
+  const d = L / 2;
+  const body = new Path().rect(-h, -d, h, d);
+  const tick = Math.min(W * 0.06, 40);
+  const det = new Path().poly(
+    [
+      [-tick, -d],
+      [0, -d - tick * 1.2],
+      [tick, -d],
+    ],
+    false,
+  );
+  if (baseWidth && baseDepth)
+    det.rect(-baseWidth / 2, -baseDepth / 2, baseWidth / 2, baseDepth / 2);
+  return finish(body, det, { x: h * 0.5, y: 0, r: d * 0.8 });
+}
+
+/** A unit that sits in a rack or on a shelf: its front panel, its sockets, and aerials on a receiver. */
+function unit({ length: L, width: W, cells = 0, kind }: SymbolSpec): Drawn {
+  const h = W / 2;
+  const d = L / 2;
+  const body = new Path().rect(-h, -d, h, d, Math.min(W, L) * 0.04);
+  const det = new Path().line(-h, -d + L * 0.12, h, -d + L * 0.12);
+  const r = Math.min((W * 0.35) / Math.max(cells, 1), L * 0.12);
+  for (let i = 0; i < cells; i++)
+    det.circle(-W * 0.4 + ((W * 0.8) / cells) * (i + 0.5), -d + L * 0.4, r);
+  if (kind === "receiver")
+    for (const sx of [-1, 1])
+      det.line(sx * h * 0.8, d, sx * h * 1.15, d + L * 0.6);
+  return finish(body, det, { x: 0, y: d * 0.5, r: Math.min(W, L) * 0.12 });
+}
+
+/** A small item, drawn as a picture of itself inside a square of the given width. */
+function icon({ width: W, kind, cells = 2 }: SymbolSpec): Drawn {
+  const u = W / 100;
+  const body = new Path();
+  const det = new Path();
+  const s = (pts: number[][]) => pts.map(([x, y]) => [x * u, y * u]);
+  switch (kind) {
+    case "handheld":
+      body.circle(0, -34 * u, 16 * u);
+      body.poly(
+        s([
+          [-10, -18],
+          [10, -18],
+          [6, 50],
+          [-6, 50],
+        ]),
+      );
+      det.line(-15 * u, -34 * u, 15 * u, -34 * u);
+      break;
+    case "headset":
+      body.circle(-30 * u, -32 * u, 7 * u);
+      det
+        .M(-36 * u, 8 * u)
+        .A(36 * u, 36 * u, 36 * u, 8 * u, 0)
+        .pt(0, 44 * u);
+      det.line(-36 * u, 8 * u, -31 * u, -25 * u);
+      break;
+    case "bodypack":
+      body.rect(-30 * u, -25 * u, 30 * u, 50 * u, 5 * u);
+      det.line(-18 * u, -25 * u, -18 * u, -50 * u);
+      det.rect(-16 * u, -12 * u, 16 * u, 8 * u);
+      break;
+    case "pouch":
+      body.rect(-30 * u, -45 * u, 30 * u, 45 * u, 8 * u);
+      det.bow(-30 * u, 30 * u, -18 * u, 12 * u);
+      det.line(0, -4 * u, 0, 6 * u);
+      break;
+    case "battery":
+      body.rect(-25 * u, -40 * u, 25 * u, 45 * u, 4 * u);
+      det.rect(-10 * u, -50 * u, 10 * u, -40 * u);
+      det.line(-9 * u, -18 * u, 9 * u, -18 * u).line(0, -27 * u, 0, -9 * u);
+      det.line(-9 * u, 28 * u, 9 * u, 28 * u);
+      break;
+    case "charger":
+      body.rect(-45 * u, -30 * u, 45 * u, 30 * u, 5 * u);
+      det.rect(-35 * u, -18 * u, -5 * u, 18 * u);
+      det.rect(5 * u, -18 * u, 35 * u, 18 * u);
+      break;
+    case "antenna":
+      body.rect(-8 * u, 30 * u, 8 * u, 50 * u);
+      det.line(0, 30 * u, 0, -50 * u);
+      det.bow(-22 * u, 22 * u, -30 * u, -10 * u);
+      det.bow(-36 * u, 36 * u, -22 * u, -16 * u);
+      break;
+    case "strap":
+      body.rect(-20 * u, -14 * u, 20 * u, 14 * u, 3 * u);
+      det.circle(0, 0, 46 * u);
+      det.line(-20 * u, 0, 20 * u, 0);
+      break;
+    case "adapter":
+      body.rect(-12 * u, -50 * u, 12 * u, 30 * u, 5 * u);
+      det.line(-12 * u, -30 * u, 12 * u, -30 * u);
+      det.line(0, 30 * u, 0, 50 * u);
+      break;
+    case "clamp":
+      body.poly(
+        s([
+          [-40, -30],
+          [40, -30],
+          [40, -10],
+          [-15, -10],
+          [-15, 10],
+          [40, 10],
+          [40, 30],
+          [-40, 30],
+        ]),
+      );
+      det.line(25 * u, -45 * u, 25 * u, 45 * u);
+      break;
+    case "railClamp":
+      body.rect(-38 * u, -20 * u, 38 * u, 20 * u, 5 * u);
+      det.circle(-18 * u, 0, 13 * u).circle(18 * u, 0, 13 * u);
+      break;
+    case "tubeAdapter":
+      body.rect(-30 * u, -30 * u, 30 * u, 30 * u);
+      det.circle(0, 0, 22 * u);
+      break;
+    case "holder":
+      body.poly(
+        s([
+          [-35, -30],
+          [35, -30],
+          [35, -10],
+          [-15, -10],
+          [-15, 30],
+          [-35, 30],
+        ]),
+      );
+      det.circle(15 * u, 12 * u, 16 * u);
+      break;
+    case "legClamp": {
+      const rows = cells === 4 ? 2 : 1;
+      const d = rows === 2 ? 50 * u : 25 * u;
+      body.rect(-50 * u, -d, 50 * u, d, 4 * u);
+      for (let row = 0; row < rows; row++)
+        for (const sx of [-1, 1]) {
+          const y = rows === 2 ? (row ? 25 : -25) * u : 0;
+          det.rect(
+            sx * 25 * u - 18 * u,
+            y - 18 * u,
+            sx * 25 * u + 18 * u,
+            y + 18 * u,
+          );
+        }
+      break;
+    }
+    default:
+      body.rect(-40 * u, -40 * u, 40 * u, 40 * u, 6 * u);
+  }
+  return finish(body, det, { x: 0, y: 0, r: 5 * u });
+}
+
 const families = {
   profile,
   fresnel,
@@ -922,6 +1200,14 @@ const families = {
   topHat,
   scroller,
   mark,
+  deck,
+  leg,
+  rail,
+  box,
+  desk,
+  display,
+  unit,
+  icon,
 };
 
 export type SymbolFamily = keyof typeof families;
