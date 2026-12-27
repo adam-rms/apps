@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Select } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { searchAssetTypes } from "./calls";
-import type { AssetTypeOption } from "./equipment";
+import { assetTypeLabel, type AssetTypeOption } from "./equipment";
 
 /**
  * Chooses which of the organisation's asset types a fixture type is. It searches as the member
@@ -26,10 +26,20 @@ export function AssetTypeSelect({
   const [found, setFound] = useState<AssetTypeOption[]>([]);
   const [failed, setFailed] = useState(false);
 
+  const data = found.map((assetType) => ({
+    value: assetType.uuid,
+    label: assetTypeLabel(assetType),
+  }));
+  if (value && !data.some((option) => option.value === value))
+    data.unshift({ value, label: valueName });
+  const chosenLabel = data.find((option) => option.value === value)?.label;
+
   useEffect(() => {
     let current = true;
     // Choosing an option sets the search to its label, which isn't a search to run.
-    searchAssetTypes(debounced === valueName ? "" : debounced).then(
+    searchAssetTypes(
+      debounced === valueName || debounced === chosenLabel ? "" : debounced,
+    ).then(
       (assetTypes) => {
         if (current) {
           setFound(assetTypes);
@@ -42,15 +52,6 @@ export function AssetTypeSelect({
       current = false;
     };
   }, [debounced]);
-
-  const data = found.map((assetType) => ({
-    value: assetType.uuid,
-    label: assetType.manufacturerName
-      ? `${assetType.manufacturerName} ${assetType.name}`
-      : assetType.name,
-  }));
-  if (value && !data.some((option) => option.value === value))
-    data.unshift({ value, label: valueName });
 
   return (
     <Select

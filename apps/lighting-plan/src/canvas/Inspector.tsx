@@ -10,6 +10,7 @@ import {
   Group,
   Menu,
   NumberInput,
+  Popover,
   ScrollArea,
   Select,
   Stack,
@@ -21,6 +22,9 @@ import {
 } from "@mantine/core";
 import {
   IconCopy,
+  IconCopyPlus,
+  IconListNumbers,
+  IconSelectAll,
   IconEye,
   IconEyeOff,
   IconFlipVertical,
@@ -52,8 +56,12 @@ import {
   ungroupItems,
   type Edge,
 } from "./arrange";
-import { moveItems, rotateItems } from "./edit";
-import { fixturePlace, positionsById, type Layout } from "./layout";
+import { copyItems, moveItems, pasteClip, rotateItems } from "./edit";
+import { FIELD_NAMES, PLACES, placeLabel, placeOf, type Place } from "./labels";
+import { formatLength, parseLength, type Units } from "./units";
+import { renumberUnits } from "../paperwork/edits";
+import { FIXTURE_FIELDS } from "../model";
+import { fixturePlace, positionsById, sheet, type Layout } from "./layout";
 
 // --- Fields that change the plan once, when they're left, so typing isn't an undo step a key ---
 
@@ -140,6 +148,58 @@ function NumberField({
   );
 }
 
+/** A length, shown in the plan's units and typed in any: 2400, 2.4m, 8' 6". */
+function LengthField({
+  label,
+  value,
+  onCommit,
+  units,
+  min,
+  max,
+  disabled,
+}: {
+  label: string;
+  value: number | null;
+  /** Called with null when the field is emptied. */
+  onCommit: (value: number | null) => void;
+  units: Units;
+  min?: number;
+  max?: number;
+  disabled?: boolean;
+}) {
+  const shown = value === null ? "" : formatLength(value, units);
+  const [draft, setDraft] = useState(shown);
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    setDraft(shown);
+    setError(false);
+  }, [shown]);
+  const commit = () => {
+    if (draft === shown) return;
+    if (!draft.trim()) return onCommit(null);
+    const typed = parseLength(draft, units);
+    if (typed === null) return setError(true);
+    const next = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, typed));
+    if (next === value) setDraft(shown);
+    else onCommit(next);
+  };
+  return (
+    <TextInput
+      label={label}
+      size="xs"
+      value={draft}
+      error={error}
+      disabled={disabled}
+      onChange={(e) => {
+        setDraft(e.currentTarget.value);
+        setError(false);
+      }}
+      onBlur={commit}
+      onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+    />
+  );
+}
+
 const round = (n: number) => Math.round(n * 100) / 100;
 
 const SHOWN_IN = [
@@ -147,19 +207,6 @@ const SHOWN_IN = [
   { value: "scaled", label: "To scale only" },
   { value: "schematic", label: "Schematic only" },
 ];
-
-const FIELD_NAMES: Record<FixtureField, string> = {
-  unit: "Unit",
-  channel: "Channel",
-  dimmer: "Dimmer",
-  address: "Address",
-  circuit: "Circuit",
-  colour: "Colour",
-  frost: "Frost",
-  gobo: "Gobo",
-  purpose: "Purpose",
-  notes: "Notes",
-};
 
 const DASHES: Record<string, number[]> = {
   solid: [],
@@ -500,6 +547,7 @@ function Selected(props: InspectorProps) {
                 <IconCopy size={16} />
               </ActionIcon>
             </Tooltip>
+            <Repeat {...props} />
             <Tooltip label="Delete">
               <ActionIcon
                 variant="default"
@@ -559,6 +607,81 @@ function Selected(props: InspectorProps) {
   );
 }
 
+/** Copies the selection several times in a row, a set distance apart. */
+function Repeat({
+  plan,
+  layout,
+  selection,
+  onChange,
+  onSelect,
+}: InspectorProps) {
+  const [opened, setOpened] = useState(false);
+  const [copies, setCopies] = useState<number | string>(3);
+  const [across, setAcross] = useState<number | null>(1000);
+  const [upstage, setUpstage] = useState<number | null>(0);
+  const repeat = () => {
+    const clip = copyItems(plan, selection);
+    let next = plan;
+    const ids = [...selection];
+    for (let i = 1; i <= Math.min(Number(copies) || 0, 100); i++) {
+      const pasted = pasteClip(
+        next,
+        clip,
+        { x: (across ?? 0) * i, y: (upstage ?? 0) * i },
+        layout,
+      );
+      next = pasted.plan;
+      ids.push(...pasted.ids);
+    }
+    if (next === plan) return;
+    onChange(next, "Repeat in a row");
+    onSelect(ids);
+    setOpened(false);
+  };
+  return (
+    <Popover opened={opened} onChange={setOpened} withArrow trapFocus>
+      <Popover.Target>
+        <Tooltip label="Repeat in a row">
+          <ActionIcon
+            variant="default"
+            aria-label="Repeat in a row"
+            onClick={() => setOpened((o) => !o)}
+          >
+            <IconCopyPlus size={16} />
+          </ActionIcon>
+        </Tooltip>
+      </Popover.Target>
+      <Popover.Dropdown>
+        <Stack gap="xs" w={200}>
+          <NumberInput
+            label="Copies"
+            size="xs"
+            min={1}
+            max={100}
+            value={copies}
+            onChange={setCopies}
+          />
+          <LengthField
+            label="Each one across by"
+            units={plan.page.units}
+            value={across}
+            onCommit={setAcross}
+          />
+          <LengthField
+            label="Each one upstage by"
+            units={plan.page.units}
+            value={upstage}
+            onCommit={setUpstage}
+          />
+          <Button size="xs" onClick={repeat}>
+            Repeat
+          </Button>
+        </Stack>
+      </Popover.Dropdown>
+    </Popover>
+  );
+}
+
 const Section = ({
   title,
   children,
@@ -586,6 +709,7 @@ function FixtureFields({
   plan,
   layout,
   onChange,
+  onSelect,
   readOnly,
   fixtures,
 }: InspectorProps & { fixtures: Fixture[] }) {
@@ -625,6 +749,49 @@ function FixtureFields({
     typeIds.size === 1
       ? plan.fixtureTypes.find((t) => t.id === fixtures[0].typeId)
       : undefined;
+  const setLabels = (labels: NonNullable<typeof type>["labels"]) =>
+    type &&
+    onChange(
+      {
+        ...plan,
+        fixtureTypes: plan.fixtureTypes.map((t) =>
+          t === type ? { ...t, labels } : t,
+        ),
+      },
+      "Lay out labels",
+    );
+  /** Gives every other type on the plan the same labels on the same sides of its own symbol. */
+  const labelEveryType = () => {
+    if (!type) return;
+    const scale = sheet(plan, layout).scale;
+    onChange(
+      {
+        ...plan,
+        fixtureTypes: plan.fixtureTypes.map((other) => {
+          if (other === type) return other;
+          let labels: typeof type.labels = [];
+          for (const slot of type.labels) {
+            const sized = [...labels, { ...slot, offset: { x: 0, y: 0 } }];
+            labels = placeLabel(
+              { ...other, labels: sized },
+              slot.field,
+              placeOf(type, slot),
+              scale,
+            );
+          }
+          return { ...other, labels };
+        }),
+      },
+      "Label every type",
+    );
+  };
+  /** Selects every fixture that shares one of the chosen fixtures' values for `key`. */
+  const selectSame = (
+    key: "typeId" | "positionId" | "purpose" | "colour" | "gobo",
+  ) => {
+    const values = new Set(fixtures.map((f) => f[key]));
+    onSelect(plan.fixtures.filter((f) => values.has(f[key])).map((f) => f.id));
+  };
   const text = (field: Exclude<FixtureField, "address">) => (
     <TextField
       key={field}
@@ -651,24 +818,24 @@ function FixtureFields({
           onChange={(typeId) => typeId && set({ typeId }, "Change type")}
         />
         {one && (
-          <Text size="xs" c="dimmed">
+          <Text size="xs" c={one.positionId ? "dimmed" : "orange"}>
             {one.positionId
-              ? `On ${positions.get(one.positionId)?.name}`
-              : "Not on a position"}
+              ? `On ${positions.get(one.positionId)?.name}. The position is highlighted on the drawing.`
+              : "Not on a position. Drag it onto one and it snaps on. An orange dot marks every fixture that isn't on one."}
           </Text>
         )}
         {drawn && (
           <Group grow gap="xs">
-            <NumberField
+            <LengthField
               label="Across"
-              suffix=" mm"
+              units={plan.page.units}
               value={round(drawn.at.x)}
               disabled={readOnly}
               onCommit={(x) => x !== null && moveTo({ x })}
             />
-            <NumberField
+            <LengthField
               label="Upstage"
-              suffix=" mm"
+              units={plan.page.units}
               value={round(drawn.at.y)}
               disabled={readOnly}
               onCommit={(y) => y !== null && moveTo({ y })}
@@ -745,8 +912,108 @@ function FixtureFields({
         {text("purpose")}
         {text("notes")}
       </Section>
+      <Menu position="bottom-start" withinPortal>
+        <Menu.Target>
+          <Button
+            size="compact-xs"
+            variant="default"
+            leftSection={<IconSelectAll size={14} />}
+          >
+            Select others with the same
+          </Button>
+        </Menu.Target>
+        <Menu.Dropdown>
+          <Menu.Item onClick={() => selectSame("typeId")}>Type</Menu.Item>
+          <Menu.Item onClick={() => selectSame("positionId")}>
+            Position
+          </Menu.Item>
+          <Menu.Item onClick={() => selectSame("purpose")}>Purpose</Menu.Item>
+          <Menu.Item onClick={() => selectSame("colour")}>Colour</Menu.Item>
+          <Menu.Item onClick={() => selectSame("gobo")}>Gobo</Menu.Item>
+        </Menu.Dropdown>
+      </Menu>
+      {type && (
+        <Section title={`Written beside every ${type.shortName || type.name}`}>
+          {FIXTURE_FIELDS.map((field) => {
+            const slot = type.labels.find((l) => l.field === field);
+            return (
+              <Group key={field} gap="xs" wrap="nowrap" align="flex-end">
+                <Select
+                  label={FIELD_NAMES[field]}
+                  aria-label={`Where ${FIELD_NAMES[field].toLowerCase()} is written`}
+                  size="xs"
+                  style={{ flex: 1 }}
+                  allowDeselect={false}
+                  disabled={readOnly}
+                  data={[{ value: "", label: "Not written" }, ...PLACES]}
+                  value={slot ? placeOf(type, slot) : ""}
+                  onChange={(place) =>
+                    setLabels(
+                      placeLabel(
+                        type,
+                        field,
+                        (place || null) as Place | null,
+                        sheet(plan, layout).scale,
+                      ),
+                    )
+                  }
+                />
+                {slot && (
+                  <Select
+                    aria-label={`Shape round ${FIELD_NAMES[field].toLowerCase()}`}
+                    size="xs"
+                    w={92}
+                    allowDeselect={false}
+                    disabled={readOnly}
+                    data={[
+                      { value: "none", label: "Plain" },
+                      { value: "circle", label: "Circle" },
+                      { value: "hexagon", label: "Hexagon" },
+                      { value: "box", label: "Box" },
+                    ]}
+                    value={slot.frame}
+                    onChange={(frame) =>
+                      frame &&
+                      setLabels(
+                        type.labels.map((l) =>
+                          l === slot
+                            ? { ...l, frame: frame as typeof l.frame }
+                            : l,
+                        ),
+                      )
+                    }
+                  />
+                )}
+              </Group>
+            );
+          })}
+          <Text size="xs" c="dimmed">
+            A label is written once its field is filled in. Select one fixture
+            and drag a label to move it on that fixture alone.
+          </Text>
+          {!readOnly && plan.fixtureTypes.length > 1 && (
+            <Button
+              size="compact-xs"
+              variant="default"
+              onClick={labelEveryType}
+            >
+              Use these labels on every type
+            </Button>
+          )}
+          {fixtures.some((f) => Object.keys(f.labelOffsets).length > 0) &&
+            !readOnly && (
+              <Button
+                size="compact-xs"
+                variant="default"
+                onClick={() => set({ labelOffsets: {} }, "Put labels back")}
+              >
+                Put moved labels back
+              </Button>
+            )}
+        </Section>
+      )}
       {type && type.labels.length > 0 && (
-        <Section title="Labels shown">
+        <Section title="Written beside this fixture">
           {type.labels.map((slot) => (
             <Checkbox
               key={slot.field}
@@ -801,6 +1068,45 @@ function PositionFields({
       label,
     );
   const count = plan.fixtures.filter((f) => f.positionId === id).length;
+  /**
+   * A boom or a floor position is one point on the plan, and the others are lines. Changing kind
+   * turns one into the other about its middle, and gives a truss or a ladder a width to draw.
+   */
+  const setKind = (kind: typeof position.kind) => {
+    const spot = kind === "boom" || kind === "floor";
+    const reshape = (path: Point[]): Point[] => {
+      const first = path[0];
+      const last = path[path.length - 1];
+      const middle = { x: (first.x + last.x) / 2, y: (first.y + last.y) / 2 };
+      if (spot) return [middle];
+      return path.length > 1
+        ? path
+        : [
+            { x: middle.x - 1000, y: middle.y },
+            { x: middle.x + 1000, y: middle.y },
+          ];
+    };
+    const widths = { truss: 290, ladder: 450, bar: 48 } as Record<
+      string,
+      number
+    >;
+    const standard = Object.values(widths).includes(position.widthMm);
+    set(
+      {
+        kind,
+        path: reshape(position.path),
+        schematic: position.schematic && {
+          path: reshape(position.schematic.path),
+        },
+        widthMm:
+          standard && widths[kind] !== undefined
+            ? widths[kind]
+            : position.widthMm,
+      },
+      "Set kind",
+    );
+  };
+
   return (
     <Section title="Position">
       <TextField
@@ -823,21 +1129,19 @@ function PositionFields({
           { value: "other", label: "Other" },
         ]}
         value={position.kind}
-        onChange={(kind) =>
-          kind && set({ kind: kind as typeof position.kind }, "Set kind")
-        }
+        onChange={(kind) => kind && setKind(kind as typeof position.kind)}
       />
       <Group grow gap="xs">
-        <NumberField
+        <LengthField
           label="Height"
-          suffix=" mm"
+          units={plan.page.units}
           value={position.z}
           disabled={readOnly}
           onCommit={(z) => set({ z }, "Set height")}
         />
-        <NumberField
+        <LengthField
           label="Width drawn"
-          suffix=" mm"
+          units={plan.page.units}
           min={0}
           max={5000}
           value={position.widthMm}
@@ -888,6 +1192,16 @@ function PositionFields({
       <Text size="xs" c="dimmed">
         {count === 1 ? "1 fixture on it." : `${count} fixtures on it.`}
       </Text>
+      {count > 0 && !readOnly && (
+        <Button
+          size="compact-xs"
+          variant="default"
+          leftSection={<IconListNumbers size={14} />}
+          onClick={() => onChange(renumberUnits(plan, [id]), "Number units")}
+        >
+          Number units along it
+        </Button>
+      )}
     </Section>
   );
 }
@@ -997,9 +1311,9 @@ function ShapeFields({
       </Group>
       {one?.kind === "rectangle" && (
         <Group grow gap="xs">
-          <NumberField
+          <LengthField
             label="Width"
-            suffix=" mm"
+            units={plan.page.units}
             min={0}
             value={round(one.widthMm)}
             disabled={readOnly}
@@ -1011,9 +1325,9 @@ function ShapeFields({
               )
             }
           />
-          <NumberField
+          <LengthField
             label="Height"
-            suffix=" mm"
+            units={plan.page.units}
             min={0}
             value={round(one.heightMm)}
             disabled={readOnly}
@@ -1029,9 +1343,9 @@ function ShapeFields({
       )}
       {one?.kind === "ellipse" && (
         <Group grow gap="xs">
-          <NumberField
+          <LengthField
             label="Width"
-            suffix=" mm"
+            units={plan.page.units}
             min={0}
             value={round(one.radiusXMm * 2)}
             disabled={readOnly}
@@ -1044,9 +1358,9 @@ function ShapeFields({
               )
             }
           />
-          <NumberField
+          <LengthField
             label="Height"
-            suffix=" mm"
+            units={plan.page.units}
             min={0}
             value={round(one.radiusYMm * 2)}
             disabled={readOnly}
@@ -1257,9 +1571,9 @@ function BackdropFields({
     );
   return (
     <Section title="Backdrop">
-      <NumberField
+      <LengthField
         label="Width"
-        suffix=" mm"
+        units={plan.page.units}
         min={1}
         value={round(backdrop.widthMm)}
         disabled={readOnly}

@@ -7,12 +7,14 @@ import {
   Divider,
   FileButton,
   Group,
+  Menu,
   Modal,
   NumberInput,
   Popover,
   SegmentedControl,
   Select,
   Stack,
+  Switch,
   Text,
   Textarea,
   TextInput,
@@ -23,6 +25,7 @@ import {
   IconArrowBackUp,
   IconArrowForwardUp,
   IconArrowLeft,
+  IconChevronDown,
   IconArrowsHorizontal,
   IconBulb,
   IconCircle,
@@ -72,7 +75,7 @@ import { commit, redo, startHistory, undo, type History } from "./history";
 import { Inspector } from "./Inspector";
 import { distance } from "./geometry";
 import { sheet, type Layout } from "./layout";
-import { planPdf, download } from "./pdf";
+import { FIT_PAPER, planPdf, download } from "./pdf";
 
 const TOOLS: {
   tool: Tool;
@@ -595,12 +598,12 @@ export function Editor({
   const setInfo = (field: keyof PlanDocument["info"], value: string) =>
     change({ ...plan, info: { ...info, [field]: value } });
 
-  const exportPdf = async () => {
+  const exportPdf = async (fitTo?: keyof typeof FIT_PAPER) => {
     setExporting(true);
     try {
       download(
-        await planPdf(plan, layout, images),
-        `${plan.name}.pdf`,
+        await planPdf(plan, layout, images, fitTo),
+        `${plan.name}${fitTo ? ` ${fitTo}` : ""}.pdf`,
         "application/pdf",
       );
     } catch (error) {
@@ -675,9 +678,10 @@ export function Editor({
             between.
           </Text>
         )}
-        {tool === "fixture" && (
+        {!readOnly && (
           <Select
             aria-label="Fixture type"
+            placeholder="Fixture to place"
             w={260}
             style={{ flexShrink: 0 }}
             allowDeselect={false}
@@ -689,6 +693,7 @@ export function Editor({
               if (value?.startsWith(LIBRARY))
                 chooseFromLibrary(value.slice(LIBRARY.length));
               else setTypeId(value);
+              setTool("fixture");
             }}
           />
         )}
@@ -842,7 +847,87 @@ export function Editor({
                   value={gridMm}
                   onChange={(value) => setGridMm(Number(value) || 0)}
                 />
+                <Select
+                  label="Lengths shown in"
+                  description="Type a length in either, such as 2.4m or 8' 6&quot;."
+                  allowDeselect={false}
+                  data={[
+                    { value: "metric", label: "Millimetres" },
+                    { value: "imperial", label: "Feet and inches" },
+                  ]}
+                  value={page.units}
+                  onChange={(units) =>
+                    units &&
+                    change({
+                      ...plan,
+                      page: { ...page, units: units as typeof page.units },
+                    })
+                  }
+                />
+                <Switch
+                  label="Fill fixtures with their colour"
+                  description="From the gel number in each fixture's colour, such as L201 or R02. Turn it off to print in black and white."
+                  checked={page.colourFill}
+                  onChange={(e) =>
+                    change({
+                      ...plan,
+                      page: { ...page, colourFill: e.currentTarget.checked },
+                    })
+                  }
+                />
                 <Divider label="Title block" labelPosition="left" />
+                <Group grow>
+                  <Switch
+                    label="Title block"
+                    checked={page.titleBlock.shown}
+                    onChange={(e) =>
+                      change({
+                        ...plan,
+                        page: {
+                          ...page,
+                          titleBlock: {
+                            ...page.titleBlock,
+                            shown: e.currentTarget.checked,
+                          },
+                        },
+                      })
+                    }
+                  />
+                  <Switch
+                    label="Key"
+                    checked={page.keyShown}
+                    onChange={(e) =>
+                      change({
+                        ...plan,
+                        page: { ...page, keyShown: e.currentTarget.checked },
+                      })
+                    }
+                  />
+                </Group>
+                <Select
+                  label="Corner"
+                  allowDeselect={false}
+                  data={[
+                    { value: "bottom-right", label: "Bottom right" },
+                    { value: "bottom-left", label: "Bottom left" },
+                    { value: "top-right", label: "Top right" },
+                    { value: "top-left", label: "Top left" },
+                  ]}
+                  value={page.titleBlock.corner}
+                  onChange={(corner) =>
+                    corner &&
+                    change({
+                      ...plan,
+                      page: {
+                        ...page,
+                        titleBlock: {
+                          ...page.titleBlock,
+                          corner: corner as typeof page.titleBlock.corner,
+                        },
+                      },
+                    })
+                  }
+                />
                 <TextInput
                   label="Show"
                   value={info.show}
@@ -900,15 +985,37 @@ export function Editor({
         >
           Equipment
         </Button>
-        <Button
-          variant="default"
-          leftSection={<IconFileTypePdf size={16} />}
-          loading={exporting}
-          onClick={exportPdf}
-          style={{ flexShrink: 0 }}
-        >
-          Export PDF
-        </Button>
+        <Button.Group style={{ flexShrink: 0 }}>
+          <Button
+            variant="default"
+            leftSection={<IconFileTypePdf size={16} />}
+            loading={exporting}
+            onClick={() => exportPdf()}
+          >
+            Export PDF
+          </Button>
+          <Menu position="bottom-end" withinPortal>
+            <Menu.Target>
+              <Button
+                variant="default"
+                px={8}
+                aria-label="More ways to export"
+                disabled={exporting}
+              >
+                <IconChevronDown size={16} />
+              </Button>
+            </Menu.Target>
+            <Menu.Dropdown>
+              <Menu.Label>Not at scale, for a desk printer</Menu.Label>
+              <Menu.Item onClick={() => exportPdf("A4")}>
+                Export fitted to A4
+              </Menu.Item>
+              <Menu.Item onClick={() => exportPdf("A3")}>
+                Export fitted to A3
+              </Menu.Item>
+            </Menu.Dropdown>
+          </Menu>
+        </Button.Group>
       </Group>
       <Box style={{ display: "flex", flex: 1, minHeight: 0 }}>
         <Box style={{ position: "relative", flex: 1, minWidth: 0 }}>

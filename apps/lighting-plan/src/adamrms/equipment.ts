@@ -151,3 +151,17 @@ export function linkAssetType(
       (assetType.massMg === null ? null : assetType.massMg / 1_000_000),
   };
 }
+
+/**
+ * An asset type's name with its maker in front, unless the name starts with the maker already,
+ * as "ETC Source Four" does.
+ */
+export function assetTypeLabel({
+  name,
+  manufacturerName,
+}: Pick<AssetTypeOption, "name" | "manufacturerName">): string {
+  return manufacturerName &&
+    !name.toLowerCase().startsWith(manufacturerName.toLowerCase())
+    ? `${manufacturerName} ${name}`
+    : name;
+}

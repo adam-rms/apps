@@ -21,7 +21,10 @@ import type {
   Shape,
   Stroke,
 } from "../model";
-import { add, angleOf, rotate } from "./geometry";
+import { add, angleOf, distance, rotate } from "./geometry";
+import { gelColour, isDark } from "./gels";
+import { placeOf } from "./labels";
+import { formatHeight, type Units } from "./units";
 import {
   fixturePlace,
   positionPath,
@@ -43,6 +46,9 @@ interface Look {
   scale: number;
   /** Millimetres in the plan that are comfortable to hit on screen. Not set for print. */
   hitMm?: number;
+  units: Units;
+  /** Whether fixtures are filled with their gel's colour. */
+  colourFill: boolean;
 }
 
 const points = (path: Point[]) => path.map((p) => `${p.x},${p.y}`).join(" ");
@@ -104,6 +110,30 @@ function PlanText({
 
 // --- Positions ---
 
+/**
+ * The lines across a truss or a ladder seen from above: rungs a width apart, or a zigzag between
+ * the two sides for a truss.
+ */
+function bracing(path: Point[], width: number, zigzag: boolean): string {
+  let d = "";
+  for (let i = 0; i + 1 < path.length; i++) {
+    const length = distance(path[i], path[i + 1]);
+    const bays = Math.max(1, Math.round(length / Math.max(width, 1)));
+    const angle = angleOf(path[i], path[i + 1]);
+    const across = (along: number, side: number) => {
+      const p = add(path[i], rotate({ x: along, y: side }, angle));
+      return `${p.x} ${p.y}`;
+    };
+    for (let bay = 0; bay <= bays; bay++) {
+      const along = (length * bay) / bays;
+      d += `M${across(along, -width / 2)}L${across(along, width / 2)}`;
+      if (zigzag && bay < bays)
+        d += `L${across((length * (bay + 1)) / bays, -width / 2)}`;
+    }
+  }
+  return d;
+}
+
 const PositionView = memo(function PositionView({
   position,
   path,
@@ -140,7 +170,9 @@ const PositionView = memo(function PositionView({
         bold
         colour={colour}
       >
-        {position.name}
+        {position.z === null
+          ? position.name
+          : `${position.name} (${formatHeight(position.z, look.units)})`}
       </PlanText>,
     );
   };
@@ -153,16 +185,63 @@ const PositionView = memo(function PositionView({
     nameAt("end");
 
   const width = Math.max(position.widthMm, 0.35 * look.scale);
+  const thin = 0.3 * look.scale;
+  const framed = position.kind === "truss" || position.kind === "ladder";
+  const spot = Math.max(position.widthMm, 1.5 * look.scale);
   return (
     <g data-id={position.id}>
       {path.length === 1 ? (
-        <circle
-          cx={path[0].x}
-          cy={path[0].y}
-          r={Math.max(position.widthMm, 1.5 * look.scale)}
-          fill="#ffffff"
-          {...strokeProps(position.stroke, look, colour)}
-        />
+        position.kind === "floor" ? (
+          <rect
+            x={path[0].x - spot}
+            y={path[0].y - spot}
+            width={spot * 2}
+            height={spot * 2}
+            fill="#ffffff"
+            {...strokeProps(position.stroke, look, colour)}
+          />
+        ) : (
+          <g>
+            <circle
+              cx={path[0].x}
+              cy={path[0].y}
+              r={spot}
+              fill="#ffffff"
+              {...strokeProps(position.stroke, look, colour)}
+            />
+            {position.kind === "boom" && (
+              <path
+                d={`M${path[0].x - spot} ${path[0].y}h${spot * 2}M${path[0].x} ${path[0].y - spot}v${spot * 2}`}
+                fill="none"
+                stroke={colour}
+                strokeWidth={thin}
+              />
+            )}
+          </g>
+        )
+      ) : framed ? (
+        <g>
+          <polyline
+            points={points(path)}
+            fill="none"
+            stroke={colour}
+            strokeWidth={width}
+            strokeLinejoin="round"
+          />
+          <polyline
+            points={points(path)}
+            fill="none"
+            stroke="#ffffff"
+            strokeWidth={Math.max(width - thin * 2, 0)}
+            strokeLinejoin="round"
+          />
+          <path
+            d={bracing(path, width, position.kind === "truss")}
+            fill="none"
+            stroke={colour}
+            strokeWidth={thin}
+          />
+        </g>
       ) : (
         <polyline
           points={points(path)}
@@ -268,12 +347,19 @@ const FixtureView = memo(function FixtureView({
       ? GREY
       : "#000000";
   const at = { x, y };
+  const fill =
+    fixture.fill ??
+    (look.colourFill && fixture.inUse && !grey
+      ? gelColour(fixture.colour)
+      : null) ??
+    "#ffffff";
+  const dark = fill.startsWith("#") && fill.length === 7 && isDark(fill);
   return (
     <g data-id={fixture.id}>
       <use
         href={`#${symbolId}`}
         transform={`translate(${x} ${y}) rotate(${rotation})`}
-        fill={fixture.fill ?? "#ffffff"}
+        fill={fill}
         stroke={colour}
       />
       {type?.labels.map((slot) => {
@@ -292,7 +378,21 @@ const FixtureView = memo(function FixtureView({
               look={look}
               colour={colour}
             />
-            <PlanText at={where} size={size} bold={slot.bold} colour={colour}>
+            <PlanText
+              at={where}
+              size={size}
+              bold={slot.bold}
+              colour={
+                // White on a dark symbol, for a plain label written inside it.
+                dark &&
+                !selected &&
+                slot.frame === "none" &&
+                type &&
+                placeOf(type, { ...slot, offset }) === "inside"
+                  ? "#ffffff"
+                  : colour
+              }
+            >
               {text}
             </PlanText>
           </g>
@@ -537,7 +637,12 @@ export function PlanDrawing({
 }: PlanDrawingProps) {
   const scale = sheet(plan, layout).scale;
   // Kept the same object between draws, so what hasn't changed isn't drawn again.
-  const look = useMemo<Look>(() => ({ scale, hitMm }), [scale, hitMm]);
+  const units = plan.page.units;
+  const { colourFill } = plan.page;
+  const look = useMemo<Look>(
+    () => ({ scale, hitMm, units, colourFill }),
+    [scale, hitMm, units, colourFill],
+  );
   const positions = positionsById(plan);
   const types = new Map(plan.fixtureTypes.map((type) => [type.id, type]));
   const symbolPrefix = `${idPrefix}symbol-`;

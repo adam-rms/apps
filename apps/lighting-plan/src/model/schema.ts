@@ -373,6 +373,11 @@ export const pageSchema = z.object({
     .prefault({}),
   /** Whether the printed plan lists each fixture type's symbol. */
   keyShown: z.boolean().default(true),
+  /**
+   * Whether a fixture is filled with roughly the colour of the gel in its colour field, where
+   * that's recognised and it has no fill of its own. Off for a plan printed in black and white.
+   */
+  colourFill: z.boolean().default(true),
 });
 
 /** What the title block says. */
