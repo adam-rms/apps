@@ -104,9 +104,10 @@ export default function App() {
         color: warnings.length ? "yellow" : "green",
         autoClose: warnings.length ? false : undefined,
         title: "Plan imported.",
-        message: warnings.length
-          ? warnings.join(" ")
-          : `${plan.fixtures.length} fixtures on ${plan.positions.length} positions.`,
+        message: [
+          `${plan.fixtures.length} fixtures on ${plan.positions.length} positions.`,
+          ...warnings,
+        ].join(" "),
       });
     } catch (e) {
       const notAPlan =
