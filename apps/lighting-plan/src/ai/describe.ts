@@ -8,6 +8,7 @@ import { sheet } from "../canvas/layout";
 import { paperName, scaleText } from "../canvas/Sheet";
 import { checkPlan, round, type Issue } from "../paperwork/checks";
 import { checkReadability } from "../paperwork/readability";
+import { checkSpacing } from "../paperwork/spacing";
 import {
   addressText,
   distanceAlong,
@@ -26,9 +27,9 @@ export function facingText(rotation: number): string {
     : `${Math.round(turned * 10) / 10} degrees`;
 }
 
-/** Every check the editor makes, on the numbering and on how the drawing reads. */
+/** Every check the editor makes: on the numbering, on spacing and on how the drawing reads. */
 export function allIssues(plan: PlanDocument): Issue[] {
-  return [...checkPlan(plan), ...checkReadability(plan)];
+  return [...checkPlan(plan), ...checkSpacing(plan), ...checkReadability(plan)];
 }
 
 /** The checks, with each fixture named by where it hangs as well as by id. */
@@ -45,7 +46,8 @@ export function describeIssues(plan: PlanDocument, most = 60) {
         row.fixture.channel && `channel ${row.fixture.channel}`,
       ]
         .filter(Boolean)
-        .join(" ") || (row.type?.name ?? "a fixture")
+        .join(" ") ||
+      (row.type?.name ?? "a fixture")
     );
   };
   return {
@@ -55,7 +57,9 @@ export function describeIssues(plan: PlanDocument, most = 60) {
       kind: issue.kind,
       level: issue.level,
       message: issue.message,
-      fixtures: issue.fixtureIds.slice(0, 12).map((id) => ({ id, where: name(id) })),
+      fixtures: issue.fixtureIds
+        .slice(0, 12)
+        .map((id) => ({ id, where: name(id) })),
       ...(issue.fixtureIds.length > 12 && {
         moreFixtures: issue.fixtureIds.length - 12,
       }),
@@ -102,7 +106,10 @@ export function describePlan(plan: PlanDocument) {
     })),
     positions: plan.positions.map((position) => {
       const on = hung(position.id);
-      const weight = on.reduce((sum, row) => sum + (row.type?.weightKg ?? 0), 0);
+      const weight = on.reduce(
+        (sum, row) => sum + (row.type?.weightKg ?? 0),
+        0,
+      );
       const first = position.path[0];
       const last = position.path[position.path.length - 1];
       return {
@@ -148,7 +155,9 @@ export function describePlan(plan: PlanDocument) {
     },
     totals: {
       wattage: rows.reduce((sum, row) => sum + (row.type?.wattage ?? 0), 0),
-      weightKg: round(rows.reduce((sum, row) => sum + (row.type?.weightKg ?? 0), 0)),
+      weightKg: round(
+        rows.reduce((sum, row) => sum + (row.type?.weightKg ?? 0), 0),
+      ),
     },
     checks: {
       problems: issues.filter((issue) => issue.level === "problem").length,
@@ -190,7 +199,10 @@ export function describeFixtures(
             ? labelText(fixture, "address")
             : addressText(fixture);
       else if (
-        (key === "channel" || key === "dimmer" || key === "circuit" || key === "colour") &&
+        (key === "channel" ||
+          key === "dimmer" ||
+          key === "circuit" ||
+          key === "colour") &&
         (type?.cells ?? 1) > 1
       )
         out[key] = labelText(fixture, key);

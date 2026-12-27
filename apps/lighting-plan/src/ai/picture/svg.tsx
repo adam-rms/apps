@@ -59,13 +59,17 @@ function Grid({ box }: { box: Box }) {
         strokeWidth={axis ? thin * 2.5 : thin}
         strokeDasharray={axis ? `${size} ${size * 0.5}` : undefined}
       />,
-      text(
-        `xt${x}`,
-        { x, y: box.y0 + size },
-        metres(x),
-        axis ? AXIS : "#33618f",
-      ),
     );
+    // Clear of the corner, where the y labels are.
+    if (x - box.x0 > size * 3)
+      lines.push(
+        text(
+          `xt${x}`,
+          { x, y: box.y0 + size },
+          metres(x),
+          axis ? AXIS : "#33618f",
+        ),
+      );
     if (axis)
       lines.push(
         text(
@@ -101,10 +105,10 @@ function Grid({ box }: { box: Box }) {
       lines.push(
         text(
           "setting",
-          { x: box.x1 - size * 0.6, y: size * 0.8 },
+          { x: box.x0 + size * 4, y: size * 0.8 },
           "setting line (y 0)",
           AXIS,
-          "end",
+          "start",
         ),
       );
   }

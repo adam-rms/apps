@@ -107,7 +107,9 @@ const fixtureSet = z
     circuit: z.union([z.string(), z.number()]),
     colour: z
       .string()
-      .describe("The gel or colour, such as L201. Known gel numbers colour the symbol"),
+      .describe(
+        "The gel or colour, such as L201. Known gel numbers colour the symbol",
+      ),
     frost: z.string(),
     gobo: z.string(),
     purpose: z.string().describe("What it's for, such as Front wash SL"),
@@ -116,7 +118,9 @@ const fixtureSet = z
     accessories: z.array(z.string()).describe("Such as barn door or iris"),
     custom: z
       .record(z.string(), z.string())
-      .describe("The organisation's own columns, by name. An empty value clears one"),
+      .describe(
+        "The organisation's own columns, by name. An empty value clears one",
+      ),
     inUse: z.boolean().describe("false for a spare, rigged but not used"),
     fill: z
       .string()
@@ -134,10 +138,14 @@ const fixtureSet = z
       ),
     type: z
       .string()
-      .describe("Changes what kind of fixture it is, as add-fixtures names a type"),
+      .describe(
+        "Changes what kind of fixture it is, as add-fixtures names a type",
+      ),
     venueOwned: z
       .boolean()
-      .describe("true if it belongs to the venue, so the project needn't bring it"),
+      .describe(
+        "true if it belongs to the venue, so the project needn't bring it",
+      ),
     assetUuid: z
       .string()
       .nullable()
@@ -164,7 +172,9 @@ const positionFields = {
   heightMm: z
     .number()
     .nullable()
-    .describe("Height above the stage floor. For a boom, the height of its top"),
+    .describe(
+      "Height above the stage floor. For a boom, the height of its top",
+    ),
   widthMm: z
     .number()
     .describe("Outside diameter of a bar (48 is usual), or width of a truss"),
@@ -198,11 +208,17 @@ const STEPS = {
         .describe(
           "For a bar straight across the stage: how far upstage of the setting line it hangs. With `length`",
         ),
-      length: z.number().positive().optional().describe("The bar's length in mm"),
+      length: z
+        .number()
+        .positive()
+        .optional()
+        .describe("The bar's length in mm"),
       centreX: z
         .number()
         .optional()
-        .describe("Where the middle of a `y` and `length` bar is. 0, the centre line, if left out"),
+        .describe(
+          "Where the middle of a `y` and `length` bar is. 0, the centre line, if left out",
+        ),
       at: point.optional().describe("Where a boom or a floor position stands"),
       path: z
         .array(point)
@@ -243,7 +259,9 @@ const STEPS = {
       position: z
         .string()
         .optional()
-        .describe("The position they hang on, by name or id. Left out, they stand free"),
+        .describe(
+          "The position they hang on, by name or id. Left out, they stand free",
+        ),
       count: z
         .number()
         .int()
@@ -257,31 +275,48 @@ const STEPS = {
         .number()
         .min(0)
         .optional()
-        .describe("With `count`: how far in from each end the first and last hang. 500 if left out"),
+        .describe(
+          "With `count`: how far in from each end the first and last hang. 500 if left out",
+        ),
       betweenX: z
         .tuple([z.number(), z.number()])
         .optional()
-        .describe("With `count`: the x of the first and of the last, in place of the whole bar"),
+        .describe(
+          "With `count`: the x of the first and of the last, in place of the whole bar",
+        ),
+      betweenFixtures: fixtureSelectorSchema
+        .optional()
+        .describe(
+          'One fixture midway between each neighbouring pair of these fixtures on the position, such as { "type": "strand-cantata-f" } to put one in every gap between the fresnels',
+        ),
       x: z
         .array(z.number())
         .max(500)
         .optional()
-        .describe("One fixture at each of these x coordinates along the position, such as [-3000, -1000, 1000, 3000]"),
+        .describe(
+          "One fixture at each of these x coordinates along the position, such as [-3000, -1000, 1000, 3000]",
+        ),
       y: z
         .array(z.number())
         .max(500)
         .optional()
-        .describe("One fixture at each of these y coordinates, for a position that runs up and down stage"),
+        .describe(
+          "One fixture at each of these y coordinates, for a position that runs up and down stage",
+        ),
       along: z
         .array(z.number())
         .max(500)
         .optional()
-        .describe("One fixture at each of these distances from the position's start, measured along it"),
+        .describe(
+          "One fixture at each of these distances from the position's start, measured along it",
+        ),
       points: z
         .array(point)
         .max(500)
         .optional()
-        .describe("One fixture at each of these points exactly, such as floor cans"),
+        .describe(
+          "One fixture at each of these points exactly, such as floor cans",
+        ),
       heightsMm: z
         .array(z.number())
         .max(500)
@@ -297,23 +332,31 @@ const STEPS = {
         .number()
         .int()
         .optional()
-        .describe("Numbers their channels from this, in the order they hang from the position's start"),
+        .describe(
+          "Numbers their channels from this, in the order they hang from the position's start",
+        ),
       channelStep: z.number().int().optional().describe("1 if left out"),
       addressFrom: z
         .union([z.string(), z.number()])
         .optional()
-        .describe('Patches them one after another from this address, such as 101 or "2/1", each taking what its mode needs'),
+        .describe(
+          'Patches them one after another from this address, such as 101 or "2/1", each taking what its mode needs',
+        ),
       numberUnits: z
         .boolean()
         .optional()
-        .describe("Whether to number the position's units again afterwards, from the end it numbers from. true if left out"),
+        .describe(
+          "Whether to number the position's units again afterwards, from the end it numbers from. true if left out",
+        ),
       set: fixtureSet
         .optional()
-        .describe("Anything to set on all of them, such as their colour, purpose or mode"),
+        .describe(
+          "Anything to set on all of them, such as their colour, purpose or mode",
+        ),
       layer: layerName.optional().describe("Rig if left out"),
     })
     .describe(
-      "Hangs fixtures of one type. Say where with one of `count`, `x`, `y`, `along`, `points` or `heightsMm`",
+      "Hangs fixtures of one type. Say where with one of `count`, `betweenFixtures`, `x`, `y`, `along`, `points` or `heightsMm`. The checks returned with the edit say if any overlap",
     ),
   "set-fixtures": z
     .strictObject({
@@ -321,15 +364,26 @@ const STEPS = {
       fixtures: fixtureSelectorSchema,
       set: fixtureSet,
     })
-    .describe("Sets the same things on every fixture chosen. An empty string clears a field"),
+    .describe(
+      "Sets the same things on every fixture chosen. An empty string clears a field",
+    ),
   number: z
     .strictObject({
       do: z.literal("number"),
       fixtures: fixtureSelectorSchema,
       field: z.enum(["channel", "unit", "dimmer", "circuit", "address"]),
       from: z.number().int().describe("The first number, or the first address"),
-      step: z.number().int().optional().describe("1 if left out. Not for addresses"),
-      universe: z.number().int().min(1).optional().describe("For addresses. 1 if left out"),
+      step: z
+        .number()
+        .int()
+        .optional()
+        .describe("1 if left out. Not for addresses"),
+      universe: z
+        .number()
+        .int()
+        .min(1)
+        .optional()
+        .describe("For addresses. 1 if left out"),
       order: z
         .enum(["position", "channel", "plan", "x", "-x", "y", "-y"])
         .optional()
@@ -357,7 +411,18 @@ const STEPS = {
       do: z.literal("move"),
       items: itemSelectorSchema,
       by: point.optional().describe("How far to move everything chosen"),
-      to: point.optional().describe("Where to put it, for one thing: a fixture, a note, or a shape's first point"),
+      to: point
+        .optional()
+        .describe(
+          "Where to put it, for one thing: a fixture, a note, or a shape's first point",
+        ),
+      x: z
+        .array(z.number())
+        .max(500)
+        .optional()
+        .describe(
+          "For fixtures on one bar: the new x of each, in the order they hang from stage right to stage left, such as [-4000, -2000, 2000, 4000] to respace four. They stay on the bar and keep their channels",
+        ),
       layout: z.enum(["scaled", "schematic"]).optional(),
     })
     .describe(
@@ -369,10 +434,14 @@ const STEPS = {
       items: itemSelectorSchema,
       by: z.number().describe("Degrees anticlockwise"),
     })
-    .describe("Turns each thing about its own centre. To face fixtures a given way, use set-fixtures with `pointing` or `focusAt`"),
+    .describe(
+      "Turns each thing about its own centre. To face fixtures a given way, use set-fixtures with `pointing` or `focusAt`",
+    ),
   delete: z
     .strictObject({ do: z.literal("delete"), items: itemSelectorSchema })
-    .describe("Deletes things. Fixtures on a deleted position stay, on no position"),
+    .describe(
+      "Deletes things. Fixtures on a deleted position stay, on no position",
+    ),
   duplicate: z
     .strictObject({
       do: z.literal("duplicate"),
@@ -381,7 +450,9 @@ const STEPS = {
       mirror: z
         .boolean()
         .optional()
-        .describe("true to put the copies on the other side of the centre line, facing the other way"),
+        .describe(
+          "true to put the copies on the other side of the centre line, facing the other way",
+        ),
       names: z
         .array(z.string().max(100))
         .optional()
@@ -402,7 +473,10 @@ const STEPS = {
         .enum(["x", "y"])
         .optional()
         .describe("Spaces their middles evenly between the first and the last"),
-      group: z.boolean().optional().describe("true to group them, false to ungroup"),
+      group: z
+        .boolean()
+        .optional()
+        .describe("true to group them, false to ungroup"),
     })
     .describe("Lines things up, spaces them out, or groups them"),
   "add-shape": z
@@ -411,19 +485,35 @@ const STEPS = {
       kind: z.enum(["rectangle", "ellipse", "polyline", "dimension", "path"]),
       at: point.optional().describe("The centre of a rectangle or ellipse"),
       widthMm: z.number().optional(),
-      heightMm: z.number().optional().describe("How far a rectangle runs up and down stage"),
+      heightMm: z
+        .number()
+        .optional()
+        .describe("How far a rectangle runs up and down stage"),
       radiusXMm: z.number().optional(),
       radiusYMm: z.number().optional(),
       rotation: z.number().optional(),
       points: z.array(point).optional().describe("A polyline's points"),
-      closed: z.boolean().optional().describe("Whether a polyline's last point joins its first"),
+      closed: z
+        .boolean()
+        .optional()
+        .describe("Whether a polyline's last point joins its first"),
       arrows: z.enum(["none", "start", "end", "both"]).optional(),
       from: point.optional().describe("One end of a dimension"),
       to: point.optional(),
-      offsetMm: z.number().optional().describe("How far a dimension's line sits from its two points"),
-      d: z.string().optional().describe("SVG path data in mm, y upstage, for kind path"),
+      offsetMm: z
+        .number()
+        .optional()
+        .describe("How far a dimension's line sits from its two points"),
+      d: z
+        .string()
+        .optional()
+        .describe("SVG path data in mm, y upstage, for kind path"),
       stroke: stroke.optional(),
-      fill: z.string().nullable().optional().describe("A CSS colour, or null for none"),
+      fill: z
+        .string()
+        .nullable()
+        .optional()
+        .describe("A CSS colour, or null for none"),
       opacity: z.number().min(0).max(1).optional(),
       shownIn: z.enum(["both", "scaled", "schematic"]).optional(),
       layer: layerName.optional().describe("Set if left out"),
@@ -436,7 +526,10 @@ const STEPS = {
       do: z.literal("add-note"),
       at: point,
       text: z.string().min(1).max(2000),
-      sizePaperMm: z.number().optional().describe("Its height on paper. 3 if left out"),
+      sizePaperMm: z
+        .number()
+        .optional()
+        .describe("Its height on paper. 3 if left out"),
       bold: z.boolean().optional(),
       italic: z.boolean().optional(),
       rotation: z.number().optional(),
@@ -451,7 +544,9 @@ const STEPS = {
       do: z.literal("set-type"),
       type: z
         .string()
-        .describe("A type on the plan by name or id, or a symbol key to add it to the plan"),
+        .describe(
+          "A type on the plan by name or id, or a symbol key to add it to the plan",
+        ),
       set: fixtureTypeSchema
         .pick({
           name: true,
@@ -470,7 +565,9 @@ const STEPS = {
         .partial()
         .strict()
         .optional()
-        .describe("What to change about the type. `assetTypeUuid` links it to an AdamRMS asset type"),
+        .describe(
+          "What to change about the type. `assetTypeUuid` links it to an AdamRMS asset type",
+        ),
       labels: z
         .partialRecord(
           z.enum(FIXTURE_FIELDS),
@@ -480,24 +577,44 @@ const STEPS = {
         .describe(
           'Where each field is written beside every fixture of the type, such as { "channel": "inside", "colour": "front", "unit": "behind" }. none takes a label off',
         ),
-      labelSizePaperMm: z.number().min(0.5).max(50).optional().describe("The height of its labels on paper"),
+      labelSizePaperMm: z
+        .number()
+        .min(0.5)
+        .max(50)
+        .optional()
+        .describe("The height of its labels on paper"),
     })
-    .describe("Changes a fixture type, and which labels are drawn beside its fixtures"),
+    .describe(
+      "Changes a fixture type, and which labels are drawn beside its fixtures",
+    ),
   "set-layer": z
     .strictObject({
       do: z.literal("set-layer"),
       layer: layerName,
       set: layerSchema
-        .pick({ name: true, visible: true, locked: true, printed: true, greyed: true })
+        .pick({
+          name: true,
+          visible: true,
+          locked: true,
+          printed: true,
+          greyed: true,
+        })
         .partial()
         .strict()
         .optional(),
     })
-    .describe("Adds a layer, or changes one: its name, and whether it's shown, locked, printed or drawn in grey"),
+    .describe(
+      "Adds a layer, or changes one: its name, and whether it's shown, locked, printed or drawn in grey",
+    ),
   "set-info": z
     .strictObject({
       do: z.literal("set-info"),
-      name: z.string().min(1).max(200).optional().describe("The plan's own name"),
+      name: z
+        .string()
+        .min(1)
+        .max(200)
+        .optional()
+        .describe("The plan's own name"),
       show: z.string().optional(),
       venue: z.string().optional(),
       designer: z.string().optional(),
@@ -512,31 +629,68 @@ const STEPS = {
       paper: z.enum(["A0", "A1", "A2", "A3", "A4"]).optional(),
       orientation: z.enum(["landscape", "portrait"]).optional(),
       scale: z.number().min(1).max(1000).optional().describe("50 for 1:50"),
-      centre: point.optional().describe("The point of the plan at the middle of the sheet"),
+      centre: point
+        .optional()
+        .describe("The point of the plan at the middle of the sheet"),
       fit: z
         .boolean()
         .optional()
-        .describe("true to choose the scale and centre that fit everything on the sheet, clear of the title block"),
-      layout: z.enum(["scaled", "schematic"]).optional().describe("The layout that's printed"),
+        .describe(
+          "true to choose the scale and centre that fit everything on the sheet, clear of the title block",
+        ),
+      layout: z
+        .enum(["scaled", "schematic"])
+        .optional()
+        .describe("The layout that's printed"),
       units: z.enum(["metric", "imperial"]).optional(),
       keyShown: z.boolean().optional(),
-      colourFill: z.boolean().optional().describe("Whether fixtures are filled with their gel's colour"),
+      colourFill: z
+        .boolean()
+        .optional()
+        .describe("Whether fixtures are filled with their gel's colour"),
+      minFixtureSpacingMm: z
+        .number()
+        .min(0)
+        .max(5000)
+        .optional()
+        .describe(
+          "The check warns when fixtures on one position hang closer than this. 0 warns only when they overlap",
+        ),
+      minTextPaperMm: z
+        .number()
+        .min(0.5)
+        .max(20)
+        .optional()
+        .describe("The check warns about text smaller than this on paper"),
       titleBlock: z
         .strictObject({
           shown: z.boolean(),
-          corner: z.enum(["bottom-right", "bottom-left", "top-right", "top-left"]),
+          corner: z.enum([
+            "bottom-right",
+            "bottom-left",
+            "top-right",
+            "top-left",
+          ]),
         })
         .partial()
         .optional(),
     })
-    .describe("Sets the sheet: its paper, scale and what part of the plan it shows"),
+    .describe(
+      "Sets the sheet: its paper, scale and what part of the plan it shows",
+    ),
   update: z
     .strictObject({
       do: z.literal("update"),
-      id: z.string().describe("The id of a position, fixture, shape, note, picture, layer or fixture type"),
+      id: z
+        .string()
+        .describe(
+          "The id of a position, fixture, shape, note, picture, layer or fixture type",
+        ),
       set: z
         .record(z.string(), z.unknown())
-        .describe("Fields of the plan document to replace on it, as the read function's `document` shows them"),
+        .describe(
+          "Fields of the plan document to replace on it, as the read function's `document` shows them",
+        ),
     })
     .describe(
       "Sets any field of one thing directly, for what no other step does, such as a shape's points or a label's offset. The result is checked against the plan's format",
@@ -580,10 +734,15 @@ function layerOf(
   plan: PlanDocument,
   name: string,
 ): { plan: PlanDocument; layerId: string } {
-  const found = plan.layers.find((layer) => squash(layer.name) === squash(name));
+  const found = plan.layers.find(
+    (layer) => squash(layer.name) === squash(name),
+  );
   if (found) return { plan, layerId: found.id };
   const layer = layerSchema.parse({ id: uid(), name });
-  return { plan: { ...plan, layers: [...plan.layers, layer] }, layerId: layer.id };
+  return {
+    plan: { ...plan, layers: [...plan.layers, layer] },
+    layerId: layer.id,
+  };
 }
 
 const DIRECTIONS = {
@@ -724,7 +883,8 @@ function setOnFixtures(
   if (set.inUse !== undefined) patch(() => ({ inUse: set.inUse }));
   if (set.fill !== undefined) patch(() => ({ fill: set.fill }));
   if (set.heightMm !== undefined) patch(() => ({ z: set.heightMm }));
-  if (set.venueOwned !== undefined) patch(() => ({ venueOwned: set.venueOwned }));
+  if (set.venueOwned !== undefined)
+    patch(() => ({ venueOwned: set.venueOwned }));
   if (set.assetUuid !== undefined) patch(() => ({ assetUuid: set.assetUuid }));
   if (set.pointing !== undefined) {
     const rotation = degreesOf(set.pointing);
@@ -754,7 +914,9 @@ const TITLE_BLOCK_PAPER_MM = 100;
 
 // --- The steps ---
 
-const DO: { [K in StepName]: (plan: PlanDocument, step: StepOf<K>, made: Made) => Done } = {
+const DO: {
+  [K in StepName]: (plan: PlanDocument, step: StepOf<K>, made: Made) => Done;
+} = {
   "add-position"(plan, step) {
     const given = [
       step.at,
@@ -777,7 +939,10 @@ const DO: { [K in StepName]: (plan: PlanDocument, step: StepOf<K>, made: Made) =
               { x: centre + step.length! / 2, y: step.y! },
             ]));
     const kind = step.kind ?? (step.at ? "boom" : "bar");
-    if ((kind === "boom" || kind === "floor") !== (path.length === 1) && kind !== "other")
+    if (
+      (kind === "boom" || kind === "floor") !== (path.length === 1) &&
+      kind !== "other"
+    )
       throw new ToolError(
         path.length === 1
           ? `A ${kind} is a line, so give it two ends. \`at\` is for a boom or a floor position.`
@@ -801,7 +966,9 @@ const DO: { [K in StepName]: (plan: PlanDocument, step: StepOf<K>, made: Made) =
         safeWorkingLoadKg: step.safeWorkingLoadKg,
       }),
       ...(step.numberedFrom && { numberedFrom: step.numberedFrom }),
-      ...(step.rulerEveryMm !== undefined && { rulerEveryMm: step.rulerEveryMm }),
+      ...(step.rulerEveryMm !== undefined && {
+        rulerEveryMm: step.rulerEveryMm,
+      }),
       ...(step.nameShown && { nameShown: step.nameShown }),
       ...(step.notes !== undefined && { notes: step.notes }),
     });
@@ -819,7 +986,9 @@ const DO: { [K in StepName]: (plan: PlanDocument, step: StepOf<K>, made: Made) =
     const position = findPosition(plan, step.position);
     const { from, to, heightMm, layer, name, ...rest } = step.set;
     if ((from === undefined) !== (to === undefined))
-      throw new ToolError("Give both `from` and `to` to move a position's ends.");
+      throw new ToolError(
+        "Give both `from` and `to` to move a position's ends.",
+      );
     if (
       name !== undefined &&
       plan.positions.some(
@@ -873,11 +1042,19 @@ const DO: { [K in StepName]: (plan: PlanDocument, step: StepOf<K>, made: Made) =
       ? findPosition(next, step.position)
       : undefined;
     const ways = (
-      ["count", "x", "y", "along", "points", "heightsMm"] as const
+      [
+        "count",
+        "betweenFixtures",
+        "x",
+        "y",
+        "along",
+        "points",
+        "heightsMm",
+      ] as const
     ).filter((key) => step[key] !== undefined);
     if (ways.length !== 1)
       throw new ToolError(
-        "Say where the fixtures go in exactly one way: `count` to space them evenly, `x`, `y` or `along` for places along the position, `points` for exact points, or `heightsMm` up a boom.",
+        "Say where the fixtures go in exactly one way: `count` to space them evenly, `betweenFixtures` for the gaps between others, `x`, `y` or `along` for places along the position, `points` for exact points, or `heightsMm` up a boom.",
       );
     const way = ways[0];
     if (!position && way !== "points")
@@ -897,7 +1074,8 @@ const DO: { [K in StepName]: (plan: PlanDocument, step: StepOf<K>, made: Made) =
           (fixture) => fixture.positionId === position!.id,
         ).length;
         const heights: (number | undefined)[] =
-          step.heightsMm ?? Array.from({ length: step.count! }, () => undefined);
+          step.heightsMm ??
+          Array.from({ length: step.count! }, () => undefined);
         const size = pathBounds(type.symbol.path);
         const gap = Math.max(
           600,
@@ -913,7 +1091,9 @@ const DO: { [K in StepName]: (plan: PlanDocument, step: StepOf<K>, made: Made) =
               path[0].x +
               away *
                 gap *
-                (already + order.findIndex((entry) => entry.index === index) + 1),
+                (already +
+                  order.findIndex((entry) => entry.index === index) +
+                  1),
             y: path[0].y,
           },
           z,
@@ -926,7 +1106,17 @@ const DO: { [K in StepName]: (plan: PlanDocument, step: StepOf<K>, made: Made) =
         const total = pathLength(path);
         let alongs: number[];
         if (way === "along") alongs = step.along!;
-        else if (way === "x" || way === "y")
+        else if (way === "betweenFixtures") {
+          const there = selectFixtures(next, step.betweenFixtures!)
+            .filter((fixture) => fixture.positionId === position!.id)
+            .map((fixture) => project(path, fixture.at).along)
+            .sort((a, b) => a - b);
+          if (there.length < 2)
+            throw new ToolError(
+              `\`betweenFixtures\` needs at least two of those fixtures on ${position!.name}, and found ${there.length}. Check them with the fixtures function.`,
+            );
+          alongs = there.slice(1).map((along, i) => (along + there[i]) / 2);
+        } else if (way === "x" || way === "y")
           alongs = step[way]!.map((value) => alongAt(position!, way, value));
         else {
           const count = step.count!;
@@ -967,8 +1157,7 @@ const DO: { [K in StepName]: (plan: PlanDocument, step: StepOf<K>, made: Made) =
         positionId: position?.id ?? null,
         at: { x: Math.round(at.x * 10) / 10, y: Math.round(at.y * 10) / 10 },
         z: z ?? null,
-        rotation:
-          step.pointing !== undefined ? degreesOf(step.pointing) : 0,
+        rotation: step.pointing !== undefined ? degreesOf(step.pointing) : 0,
       }),
     );
     const ids = fixtures.map((fixture) => fixture.id);
@@ -1075,7 +1264,9 @@ const DO: { [K in StepName]: (plan: PlanDocument, step: StepOf<K>, made: Made) =
   number(plan, step, made) {
     const chosen = selectFixtures(plan, step.fixtures, made);
     if (!chosen.length)
-      throw new ToolError("No fixtures fit that description, so there is nothing to number.");
+      throw new ToolError(
+        "No fixtures fit that description, so there is nothing to number.",
+      );
     const ids = chosen.map((fixture) => fixture.id);
     const order = step.order ?? "position";
     let rows =
@@ -1118,9 +1309,57 @@ const DO: { [K in StepName]: (plan: PlanDocument, step: StepOf<K>, made: Made) =
 
   move(plan, step, made) {
     const ids = selectItems(plan, step.items, made);
-    if (!ids.length) throw new ToolError("Nothing fits that description, so nothing would move.");
+    if (!ids.length)
+      throw new ToolError(
+        "Nothing fits that description, so nothing would move.",
+      );
+    if (step.x) {
+      const chosen = plan.fixtures.filter((fixture) =>
+        ids.includes(fixture.id),
+      );
+      const position = plan.positions.find(
+        (p) => p.id === chosen[0]?.positionId,
+      );
+      if (
+        chosen.length !== ids.length ||
+        !position ||
+        position.path.length < 2 ||
+        chosen.some((fixture) => fixture.positionId !== position.id)
+      )
+        throw new ToolError(
+          '`x` respaces fixtures that all hang on one bar. Choose them with a position, such as { "position": "LX 1", "type": "martin-mac-aura" }.',
+        );
+      if (step.x.length !== chosen.length)
+        throw new ToolError(
+          `${chosen.length} fixtures were chosen and \`x\` has ${step.x.length} values. Give one x for each.`,
+        );
+      const order = [...chosen].sort(
+        (a, b) => a.at.x - b.at.x || a.at.y - b.at.y,
+      );
+      const xs = [...step.x].sort((a, b) => a - b);
+      const places = new Map(
+        order.map((fixture, i) => [
+          fixture.id,
+          place(position.path, alongAt(position, "x", xs[i]), 0).point,
+        ]),
+      );
+      return {
+        plan: {
+          ...plan,
+          fixtures: plan.fixtures.map((fixture) =>
+            places.has(fixture.id)
+              ? { ...fixture, at: places.get(fixture.id)!, schematic: null }
+              : fixture,
+          ),
+        },
+        ids: [],
+        say: `Respaced ${plural(chosen.length, "fixture")} on ${position.name}, at x ${xs.join(", ")}. Unit numbers are unchanged: renumber-units counts them again.`,
+      };
+    }
     if ((step.by === undefined) === (step.to === undefined))
-      throw new ToolError("Give `by`, how far to move, or `to`, where to put one thing. Not both.");
+      throw new ToolError(
+        "Give `by`, how far to move, `to`, where to put one thing, or `x` to respace fixtures along a bar.",
+      );
     const layout = step.layout ?? "scaled";
     let delta = step.by;
     if (step.to) {
@@ -1129,7 +1368,10 @@ const DO: { [K in StepName]: (plan: PlanDocument, step: StepOf<K>, made: Made) =
           `\`to\` places one thing, and ${ids.length} were chosen. Move several with \`by\`, or one at a time.`,
         );
       const [at] = itemPoints(plan, ids[0], layout);
-      if (!at) throw new ToolError("That thing has no point to place. Move it with `by`.");
+      if (!at)
+        throw new ToolError(
+          "That thing has no point to place. Move it with `by`.",
+        );
       delta = { x: step.to.x - at.x, y: step.to.y - at.y };
     }
     return {
@@ -1151,6 +1393,10 @@ const DO: { [K in StepName]: (plan: PlanDocument, step: StepOf<K>, made: Made) =
 
   delete(plan, step, made) {
     const ids = selectItems(plan, step.items, made);
+    if (!ids.length)
+      throw new ToolError(
+        "Nothing fits that description, so nothing would be deleted.",
+      );
     return {
       plan: deleteItems(plan, ids),
       ids: [],
@@ -1160,9 +1406,14 @@ const DO: { [K in StepName]: (plan: PlanDocument, step: StepOf<K>, made: Made) =
 
   duplicate(plan, step, made) {
     const ids = selectItems(plan, step.items, made);
-    if (!ids.length) throw new ToolError("Nothing fits that description, so there is nothing to copy.");
+    if (!ids.length)
+      throw new ToolError(
+        "Nothing fits that description, so there is nothing to copy.",
+      );
     if (!step.mirror && !step.by)
-      throw new ToolError("Say where the copies go: `by` to move them, or `mirror` for the other side of the centre line.");
+      throw new ToolError(
+        "Say where the copies go: `by` to move them, or `mirror` for the other side of the centre line.",
+      );
     const clip = copyItems(plan, ids);
     const pasted = pasteClip(plan, clip, step.by ?? { x: 0, y: 0 }, "scaled");
     let next = pasted.plan;
@@ -1182,7 +1433,13 @@ const DO: { [K in StepName]: (plan: PlanDocument, step: StepOf<K>, made: Made) =
       }),
     };
     const old = new Set(
-      [...plan.positions, ...plan.fixtures, ...plan.shapes, ...plan.notes, ...plan.backdrops].map((i) => i.id),
+      [
+        ...plan.positions,
+        ...plan.fixtures,
+        ...plan.shapes,
+        ...plan.notes,
+        ...plan.backdrops,
+      ].map((i) => i.id),
     );
     const made2 = [
       ...next.positions,
@@ -1217,9 +1474,18 @@ const DO: { [K in StepName]: (plan: PlanDocument, step: StepOf<K>, made: Made) =
       next = distributeItems(next, ids, step.distribute, "scaled");
     if (step.group === true) next = groupItems(next, ids);
     if (step.group === false) next = ungroupItems(next, ids);
-    if (next === plan && step.group === undefined && !step.align && !step.distribute)
+    if (
+      next === plan &&
+      step.group === undefined &&
+      !step.align &&
+      !step.distribute
+    )
       throw new ToolError("Give `align`, `distribute` or `group`.");
-    return { plan: next, ids: [], say: `Arranged ${plural(ids.length, "thing")}.` };
+    return {
+      plan: next,
+      ids: [],
+      say: `Arranged ${plural(ids.length, "thing")}.`,
+    };
   },
 
   "add-shape"(plan, step) {
@@ -1299,7 +1565,9 @@ const DO: { [K in StepName]: (plan: PlanDocument, step: StepOf<K>, made: Made) =
     }
     const parsed = fixtureTypeSchema.safeParse(type);
     if (!parsed.success)
-      throw new ToolError(`That isn't valid for a fixture type: ${issues(parsed.error)}.`);
+      throw new ToolError(
+        `That isn't valid for a fixture type: ${issues(parsed.error)}.`,
+      );
     return {
       plan: {
         ...found.plan,
@@ -1354,7 +1622,16 @@ const DO: { [K in StepName]: (plan: PlanDocument, step: StepOf<K>, made: Made) =
       page.widthPaperMm = portrait ? short : long;
       page.heightPaperMm = portrait ? long : short;
     }
-    for (const key of ["scale", "centre", "layout", "units", "keyShown", "colourFill"] as const)
+    for (const key of [
+      "scale",
+      "centre",
+      "layout",
+      "units",
+      "keyShown",
+      "colourFill",
+      "minFixtureSpacingMm",
+      "minTextPaperMm",
+    ] as const)
       if (step[key] !== undefined) (page[key] as unknown) = step[key];
     if (step.titleBlock)
       page.titleBlock = { ...page.titleBlock, ...step.titleBlock };
@@ -1363,7 +1640,9 @@ const DO: { [K in StepName]: (plan: PlanDocument, step: StepOf<K>, made: Made) =
       // Room round the outermost points for symbols and their labels.
       const box = boxOf(planPoints(plan, "scaled"));
       if (!box)
-        throw new ToolError("There is nothing on the plan to fit the sheet to yet. Draw first, then fit.");
+        throw new ToolError(
+          "There is nothing on the plan to fit the sheet to yet. Draw first, then fit.",
+        );
       const pad = 1200;
       const width = box.x1 - box.x0 + pad * 2;
       const height = box.y1 - box.y0 + pad * 2;
@@ -1377,10 +1656,12 @@ const DO: { [K in StepName]: (plan: PlanDocument, step: StepOf<K>, made: Made) =
       const right = page.titleBlock.corner.endsWith("right");
       page.scale = scale;
       page.centre = {
-        x: Math.round((box.x0 + box.x1) / 2 + ((right ? 1 : -1) * block * scale) / 2),
+        x: Math.round(
+          (box.x0 + box.x1) / 2 + ((right ? 1 : -1) * block * scale) / 2,
+        ),
         y: Math.round((box.y0 + box.y1) / 2),
       };
-      said = ` Everything fits at 1:${scale}.`;
+      said = ` Everything fits at 1:${scale}, where the drawing is ${Math.round((box.x1 - box.x0) / scale)} by ${Math.round((box.y1 - box.y0) / scale)} mm on the paper.`;
     }
     return {
       plan: { ...plan, page },
@@ -1390,8 +1671,7 @@ const DO: { [K in StepName]: (plan: PlanDocument, step: StepOf<K>, made: Made) =
   },
 
   update(plan, step) {
-    if ("id" in step.set)
-      throw new ToolError("An id can't be changed.");
+    if ("id" in step.set) throw new ToolError("An id can't be changed.");
     const lists = [
       ["positions", positionSchema],
       ["fixtures", fixtureSchema],

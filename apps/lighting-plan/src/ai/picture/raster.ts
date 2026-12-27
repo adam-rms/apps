@@ -86,7 +86,8 @@ function parseTransform(text: string | undefined): Matrix {
       .map(Number);
     let next: Matrix = IDENTITY;
     if (name === "translate") next = [1, 0, 0, 1, n[0] ?? 0, n[1] ?? 0];
-    else if (name === "scale") next = [n[0] ?? 1, 0, 0, n[1] ?? n[0] ?? 1, 0, 0];
+    else if (name === "scale")
+      next = [n[0] ?? 1, 0, 0, n[1] ?? n[0] ?? 1, 0, 0];
     else if (name === "rotate") {
       const r = ((n[0] ?? 0) * Math.PI) / 180;
       const turn: Matrix = [
@@ -99,10 +100,14 @@ function parseTransform(text: string | undefined): Matrix {
       ];
       next =
         n.length >= 3
-          ? multiply(
-              multiply([1, 0, 0, 1, n[1], n[2]], turn),
-              [1, 0, 0, 1, -n[1], -n[2]],
-            )
+          ? multiply(multiply([1, 0, 0, 1, n[1], n[2]], turn), [
+              1,
+              0,
+              0,
+              1,
+              -n[1],
+              -n[2],
+            ])
           : turn;
     } else if (name === "matrix" && n.length === 6) next = n as Matrix;
     matrix = multiply(matrix, next);
@@ -328,7 +333,8 @@ class Canvas {
     const strength = Math.min(1, Math.max(width, 0.35));
     const half = Math.max(width, 1) / 2;
     const n = points.length / 2;
-    if (n === 1) this.segment(points[0], points[1], points[0], points[1], half, strength);
+    if (n === 1)
+      this.segment(points[0], points[1], points[0], points[1], half, strength);
     for (let i = 0; i + 1 < n; i++)
       this.segment(
         points[i * 2],
@@ -376,7 +382,10 @@ class Canvas {
       const slope = dx ? dy / dx : 0;
       const spread = reach * Math.sqrt(1 + slope * slope) + 1;
       for (let x = x0; x <= x1; x++) {
-        const along = Math.max(Math.min(ax, bx), Math.min(Math.max(ax, bx), x + 0.5));
+        const along = Math.max(
+          Math.min(ax, bx),
+          Math.min(Math.max(ax, bx), x + 0.5),
+        );
         const y = ay + (along - ax) * slope;
         const from = Math.max(y0, Math.floor(y - spread));
         const to = Math.min(y1, Math.ceil(y + spread));
@@ -386,7 +395,10 @@ class Canvas {
       const slope = dx / dy;
       const spread = reach * Math.sqrt(1 + slope * slope) + 1;
       for (let y = y0; y <= y1; y++) {
-        const along = Math.max(Math.min(ay, by), Math.min(Math.max(ay, by), y + 0.5));
+        const along = Math.max(
+          Math.min(ay, by),
+          Math.min(Math.max(ay, by), y + 0.5),
+        );
         const x = ax + (along - ay) * slope;
         const from = Math.max(x0, Math.floor(x - spread));
         const to = Math.min(x1, Math.ceil(x + spread));
@@ -487,7 +499,13 @@ const pointList = (text: string | undefined): number[] =>
     .filter(Boolean)
     .map(Number);
 
-function ellipsePoints(cx: number, cy: number, rx: number, ry: number, pixels: number) {
+function ellipsePoints(
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  pixels: number,
+) {
   const n = Math.max(12, Math.min(96, Math.ceil(pixels * 2)));
   const points: number[] = [];
   for (let i = 0; i < n; i++) {
@@ -518,7 +536,11 @@ function drawText(
     const size = own.fontSize;
     const width = strokeTextWidth(line.text, size);
     const start =
-      own.anchor === "middle" ? x - width / 2 : own.anchor === "end" ? x - width : x;
+      own.anchor === "middle"
+        ? x - width / 2
+        : own.anchor === "end"
+          ? x - width
+          : x;
     const weight = size * (own.bold ? 0.15 : 0.09) * scaleOf(matrix);
     for (const stroke of strokeText(line.text, size))
       drawing.canvas.stroke(
@@ -582,7 +604,12 @@ function draw(
     case "line":
       return shape([
         {
-          points: [number(a.x1, 0), number(a.y1, 0), number(a.x2, 0), number(a.y2, 0)],
+          points: [
+            number(a.x1, 0),
+            number(a.y1, 0),
+            number(a.x2, 0),
+            number(a.y2, 0),
+          ],
           closed: false,
         },
       ]);

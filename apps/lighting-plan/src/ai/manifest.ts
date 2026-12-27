@@ -41,7 +41,8 @@ const GUIDE_FIRST =
 export const PROVIDES = [
   {
     name: "guide",
-    summary: "Explains how to read and draw lighting plans with these functions",
+    summary:
+      "Explains how to read and draw lighting plans with these functions",
     description:
       "Read this before using the other lighting plan functions. It explains the coordinates (millimetres, from the centre line and setting line), how to work, how to choose fixtures in a step, and what makes a good rig. With a topic it gives more: `steps` lists every edit step, a step's name such as `add-fixtures` gives every field it takes, `example` is a small rig from start to finish, and `columns` lists the fixture columns and the reports.",
     kind: "read",
@@ -71,7 +72,8 @@ export const PROVIDES = [
   },
   {
     name: "read",
-    summary: "Describes a lighting plan: its positions, fixture types, layers and sheet",
+    summary:
+      "Describes a lighting plan: its positions, fixture types, layers and sheet",
     description: `Gives the plan's version, title block, sheet, layers, fixture types, counts, and every position with where it runs, its height and how many fixtures hang on it. Ask for more with \`include\`. For questions about fixtures, the fixtures function is better. ${GUIDE_FIRST}`,
     kind: "read",
     permission: "ORGANISATION_FILES.VIEW",
@@ -133,7 +135,7 @@ export const PROVIDES = [
     name: "check",
     summary: "Checks a lighting plan for problems",
     description:
-      "Lists what's wrong with a plan: two fixtures on one channel or address, addresses that overlap or run past the end of a universe, fixtures with no channel, bars over their safe working load, text too small to read at the sheet's scale, text printed over other text or off the sheet. Each problem names the fixtures it's about by id.",
+      "Lists what's wrong with a plan: two fixtures on one channel or address, addresses that overlap or run past the end of a universe, fixtures with no channel, fixtures that overlap or hang too close together, bars over their safe working load, text too small to read at the sheet's scale, text printed over other text or off the sheet. Each problem names the fixtures it's about by id.",
     kind: "read",
     permission: "ORGANISATION_FILES.VIEW",
     handler: "planCheck",
@@ -146,7 +148,8 @@ export const PROVIDES = [
   },
   {
     name: "paperwork",
-    summary: "Gives one of a lighting plan's reports, such as the channel hookup",
+    summary:
+      "Gives one of a lighting plan's reports, such as the channel hookup",
     description: `Builds a report from the plan, as rows or as CSV. The reports are: ${REPORTS.map((report) => `${report.key} (${report.title})`).join(", ")}.`,
     kind: "read",
     permission: "ORGANISATION_FILES.VIEW",
@@ -221,6 +224,12 @@ export const PROVIDES = [
           description:
             "Which layout to draw. Left out, the one the plan prints: scaled is true to size, schematic spreads the bars out to make room for labels",
         },
+        view: {
+          type: "string",
+          enum: ["sheet", "drawing"],
+          description:
+            "sheet (the default) draws the whole printed sheet with its title block and key. drawing draws only what's on the plan, as large as it fits",
+        },
         position: {
           type: "string",
           description:
@@ -287,7 +296,8 @@ export const PROVIDES = [
   },
   {
     name: "edit",
-    summary: "Changes a lighting plan: positions, fixtures, numbering, set and sheet",
+    summary:
+      "Changes a lighting plan: positions, fixtures, numbering, set and sheet",
     description: `Applies a list of steps to a plan and saves it as one change. If any step can't be done, nothing is changed, and the error says which step and how to put it right. Steps work at the level a designer thinks in: add a bar, hang eight of a fixture evenly along it, number channels, patch addresses, set colours, move, copy, mirror, draw the stage, set the sheet. The steps are applied to the plan's newest version, so someone else's saved work is never overwritten. Returns the new version, what each step did, with the ids of what it made, and the checks. ${GUIDE_FIRST}`,
     kind: "write",
     permission: "ORGANISATION_FILES.UPDATE",

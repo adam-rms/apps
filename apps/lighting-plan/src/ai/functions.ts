@@ -3,15 +3,15 @@
 // its input and the record's files, so the tests and the handlers (handlers.ts) call the same
 // thing.
 import { z } from "zod";
-import {
-  newPlan,
-  readPlan,
-  writePlan,
-  type PlanDocument,
-} from "../model";
+import { newPlan, readPlan, writePlan, type PlanDocument } from "../model";
 import { planFromVenuePlan } from "../adamrms/houseRig";
 import { boxOf, type Box } from "../canvas/geometry";
-import { fixturePlace, positionPath, positionsById } from "../canvas/layout";
+import {
+  fixturePlace,
+  planPoints,
+  positionPath,
+  positionsById,
+} from "../canvas/layout";
 import { reportToCsv } from "../paperwork/csv";
 import { REPORTS, buildReport, type ReportKey } from "../paperwork/reports";
 import { planColumns, sortRows } from "../paperwork/rows";
@@ -221,7 +221,10 @@ export async function fixtures(raw: unknown, files: PlanFiles) {
       version,
       of: plan.fixtures.length,
       matched: chosen.length,
-      counts: [...counts].map(([value, count]) => ({ [column.key]: value, count })),
+      counts: [...counts].map(([value, count]) => ({
+        [column.key]: value,
+        count,
+      })),
     };
   }
   return {
@@ -239,7 +242,10 @@ export async function check(raw: unknown, files: PlanFiles) {
 }
 
 export async function paperwork(raw: unknown, files: PlanFiles) {
-  const keys = REPORTS.map((report) => report.key) as [ReportKey, ...ReportKey[]];
+  const keys = REPORTS.map((report) => report.key) as [
+    ReportKey,
+    ...ReportKey[],
+  ];
   const args = input(
     z.strictObject({
       ...planRef,
@@ -316,6 +322,7 @@ export async function picture(raw: unknown, files: PlanFiles) {
         })
         .optional(),
       position: z.string().optional(),
+      view: z.enum(["sheet", "drawing"]).optional(),
       grid: z.boolean().optional(),
       widthPx: z.number().int().min(300).max(2400).optional(),
     }),
@@ -352,6 +359,15 @@ export async function picture(raw: unknown, files: PlanFiles) {
       x1: box.x1 + pad,
       y1: box.y1 + pad,
     };
+  } else if (args.view === "drawing") {
+    const box = boxOf(planPoints(plan, layout));
+    if (box)
+      area = {
+        x0: box.x0 - 1500,
+        y0: box.y0 - 1500,
+        x1: box.x1 + 1500,
+        y1: box.y1 + 1500,
+      };
   }
   const { svg, box } = planSvg(plan, {
     layout,

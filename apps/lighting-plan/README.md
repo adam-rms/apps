@@ -59,6 +59,33 @@ npx vitest run apps/lighting-plan
 
 The dev server shows the page on its own, but it only connects to AdamRMS when it's shown as an App page.
 
+## Functions for AI tools
+
+The App adds ten functions to AdamRMS (`manifest.provides`), so AdamRMS AI and any AI tool connected to AdamRMS can read a plan, answer questions about it, and draw one. They're called as `app.lighting-plan.<name>`, by anyone who may see the record's files (or change them, for the two that write), and every call acts with that member's own permissions.
+
+| Function    | What it does                                                                               |
+| ----------- | ------------------------------------------------------------------------------------------ |
+| `guide`     | Explains the coordinates, how to work, and every edit step. An assistant reads this first. |
+| `list`      | The plans on a project or location.                                                        |
+| `read`      | A plan's positions, fixture types, layers and sheet.                                       |
+| `fixtures`  | Lists, filters or counts fixtures, such as every channel with no colour.                   |
+| `check`     | The same checks the editor makes: numbering, patch, spacing, loads and readable text.      |
+| `paperwork` | A report, such as the channel hookup, as rows or CSV.                                      |
+| `symbols`   | Searches the fixture symbol library.                                                       |
+| `picture`   | Draws the plan as a PNG, whole or zoomed in, so an assistant can see its work.             |
+| `create`    | Makes a plan, empty or from a venue's, and can draw it in the same call.                   |
+| `edit`      | Applies a list of steps as one change, such as "hang eight of these evenly on LX 1".       |
+
+How it's built, in `src/ai`:
+
+- **One model, one set of rules.** The functions call the editor's own code: `canvas/edit.ts` and `canvas/arrange.ts` to move and copy, `paperwork` for numbering, reports and checks, `symbols` for the library. A step is a few lines that choose what to act on and call them.
+- **Steps, not documents.** `edit` takes steps (`steps.ts`) at the level a designer thinks in, each checked with Zod. They're applied in order to a copy of the plan: if one fails, nothing is saved, and the error names the step and says how to put it right. `update` sets any field directly, for what no step does.
+- **Safe beside other people.** A plan is saved with the version it was read at. If someone else saved meanwhile, the steps are applied again to the newer plan, since they say what to do and not what the plan should become.
+- **The picture is the editor's drawing.** `picture/svg.tsx` renders `PlanDrawing` and `Sheet`, the components the editor and the PDF use, to an SVG string. A handler has no browser, fonts or canvas, so `picture/raster.ts` turns that SVG into pixels itself, with a small stroke font of its own (`picture/font.ts`), and `picture/png.ts` writes the PNG.
+- **Handlers are one file.** A handler file can't import, so `vite.handlers.config.ts` bundles `src/ai/handlers.ts` into `build/handlers.js`, which `app.json` names as the App's code. `src/ai/manifest.ts` is the source of the functions' names, descriptions and inputs, and a test keeps `app.json` in step with it.
+
+These functions read and save plans through `ctx.files`, and return the picture through the manifest's `image`. Both need a version of AdamRMS that has them.
+
 ## Your own symbols
 
 An organisation can add symbols of its own beside the library (`src/ownSymbols`). A member

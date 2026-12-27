@@ -112,11 +112,13 @@ const parsed = new Map<string, number[][]>();
 function glyph(character: string): number[][] {
   let lines = parsed.get(character);
   if (!lines) {
-    lines = (GLYPHS[character] ?? UNKNOWN).split(",").map((line) =>
-      line
-        .split(" ")
-        .flatMap((point) => [Number(point[0]), Number(point[1]) - 2]),
-    );
+    lines = (GLYPHS[character] ?? UNKNOWN)
+      .split(",")
+      .map((line) =>
+        line
+          .split(" ")
+          .flatMap((point) => [Number(point[0]), Number(point[1]) - 2]),
+      );
     parsed.set(character, lines);
   }
   return lines;

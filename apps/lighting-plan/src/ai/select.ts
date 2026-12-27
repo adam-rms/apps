@@ -126,7 +126,9 @@ function channelTest(spec: string): (channel: string) => boolean {
     if (!value) return false;
     const n = /^\d+$/.test(value) ? Number(value) : NaN;
     return ranges.some((range) =>
-      range.text !== null ? range.text === value : n >= range.from && n <= range.to,
+      range.text !== null
+        ? range.text === value
+        : n >= range.from && n <= range.to,
     );
   };
 }
@@ -157,9 +159,7 @@ export function selectRows(
   let chosen = selector.ids ? byIds(selector.ids) : rows;
   if (selector.position !== undefined) {
     const positions = new Set(
-      [selector.position]
-        .flat()
-        .map((ref) => findPosition(plan, ref).id),
+      [selector.position].flat().map((ref) => findPosition(plan, ref).id),
     );
     chosen = chosen.filter(
       (row) => row.position && positions.has(row.position.id),

@@ -10,7 +10,10 @@ const TOKEN = /[a-zA-Z]|-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi;
 
 /** How many chords a curve of roughly this size gets, at a tolerance of `flat` user units. */
 const chords = (size: number, flat: number) =>
-  Math.max(4, Math.min(64, Math.ceil(Math.sqrt(size / Math.max(flat, 1e-6)) * 2)));
+  Math.max(
+    4,
+    Math.min(64, Math.ceil(Math.sqrt(size / Math.max(flat, 1e-6)) * 2)),
+  );
 
 /**
  * The path as polylines in its own units. `flat` is the furthest a chord may stray from its
@@ -59,8 +62,14 @@ export function flattenPath(d: string, flat: number): Subpath[] {
       const t = k / n;
       const u = 1 - t;
       lineTo(
-        u * u * u * x0 + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * x3,
-        u * u * u * y0 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y3,
+        u * u * u * x0 +
+          3 * u * u * t * x1 +
+          3 * u * t * t * x2 +
+          t * t * t * x3,
+        u * u * u * y0 +
+          3 * u * u * t * y1 +
+          3 * u * t * t * y2 +
+          t * t * t * y3,
       );
     }
   };

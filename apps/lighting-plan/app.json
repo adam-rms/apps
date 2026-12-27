@@ -99,10 +99,7 @@
           "properties": {
             "record": {
               "type": "string",
-              "enum": [
-                "project",
-                "location"
-              ],
+              "enum": ["project", "location"],
               "description": "What the plan belongs to: a project (a show's plan) or a location (a venue's plan, such as its house rig)"
             },
             "uuid": {
@@ -110,10 +107,7 @@
               "description": "The UUID of that project or location"
             }
           },
-          "required": [
-            "record",
-            "uuid"
-          ]
+          "required": ["record", "uuid"]
         }
       },
       {
@@ -129,10 +123,7 @@
           "properties": {
             "record": {
               "type": "string",
-              "enum": [
-                "project",
-                "location"
-              ],
+              "enum": ["project", "location"],
               "description": "What the plan belongs to: a project (a show's plan) or a location (a venue's plan, such as its house rig)"
             },
             "uuid": {
@@ -147,21 +138,12 @@
               "type": "array",
               "items": {
                 "type": "string",
-                "enum": [
-                  "fixtures",
-                  "shapes",
-                  "notes",
-                  "document"
-                ]
+                "enum": ["fixtures", "shapes", "notes", "document"]
               },
               "description": "More to return: every fixture, the drawn shapes, the notes, or the whole plan document as it's saved (large)"
             }
           },
-          "required": [
-            "record",
-            "uuid",
-            "plan"
-          ]
+          "required": ["record", "uuid", "plan"]
         }
       },
       {
@@ -177,10 +159,7 @@
           "properties": {
             "record": {
               "type": "string",
-              "enum": [
-                "project",
-                "location"
-              ],
+              "enum": ["project", "location"],
               "description": "What the plan belongs to: a project (a show's plan) or a location (a venue's plan, such as its house rig)"
             },
             "uuid": {
@@ -213,17 +192,13 @@
               "description": "A column to count the chosen fixtures by, in place of listing them. Such as type, colour or position"
             }
           },
-          "required": [
-            "record",
-            "uuid",
-            "plan"
-          ]
+          "required": ["record", "uuid", "plan"]
         }
       },
       {
         "name": "check",
         "summary": "Checks a lighting plan for problems",
-        "description": "Lists what's wrong with a plan: two fixtures on one channel or address, addresses that overlap or run past the end of a universe, fixtures with no channel, bars over their safe working load, text too small to read at the sheet's scale, text printed over other text or off the sheet. Each problem names the fixtures it's about by id.",
+        "description": "Lists what's wrong with a plan: two fixtures on one channel or address, addresses that overlap or run past the end of a universe, fixtures with no channel, fixtures that overlap or hang too close together, bars over their safe working load, text too small to read at the sheet's scale, text printed over other text or off the sheet. Each problem names the fixtures it's about by id.",
         "kind": "read",
         "permission": "ORGANISATION_FILES.VIEW",
         "handler": "planCheck",
@@ -233,10 +208,7 @@
           "properties": {
             "record": {
               "type": "string",
-              "enum": [
-                "project",
-                "location"
-              ],
+              "enum": ["project", "location"],
               "description": "What the plan belongs to: a project (a show's plan) or a location (a venue's plan, such as its house rig)"
             },
             "uuid": {
@@ -248,11 +220,7 @@
               "description": "The plan's id, as the list and create functions give it"
             }
           },
-          "required": [
-            "record",
-            "uuid",
-            "plan"
-          ]
+          "required": ["record", "uuid", "plan"]
         }
       },
       {
@@ -268,10 +236,7 @@
           "properties": {
             "record": {
               "type": "string",
-              "enum": [
-                "project",
-                "location"
-              ],
+              "enum": ["project", "location"],
               "description": "What the plan belongs to: a project (a show's plan) or a location (a venue's plan, such as its house rig)"
             },
             "uuid": {
@@ -299,19 +264,11 @@
             },
             "format": {
               "type": "string",
-              "enum": [
-                "rows",
-                "csv"
-              ],
+              "enum": ["rows", "csv"],
               "description": "rows (the default) gives the columns and each section's rows. csv gives the same as CSV text"
             }
           },
-          "required": [
-            "record",
-            "uuid",
-            "plan",
-            "report"
-          ]
+          "required": ["record", "uuid", "plan", "report"]
         }
       },
       {
@@ -355,10 +312,7 @@
           "properties": {
             "record": {
               "type": "string",
-              "enum": [
-                "project",
-                "location"
-              ],
+              "enum": ["project", "location"],
               "description": "What the plan belongs to: a project (a show's plan) or a location (a venue's plan, such as its house rig)"
             },
             "uuid": {
@@ -371,11 +325,13 @@
             },
             "layout": {
               "type": "string",
-              "enum": [
-                "scaled",
-                "schematic"
-              ],
+              "enum": ["scaled", "schematic"],
               "description": "Which layout to draw. Left out, the one the plan prints: scaled is true to size, schematic spreads the bars out to make room for labels"
+            },
+            "view": {
+              "type": "string",
+              "enum": ["sheet", "drawing"],
+              "description": "sheet (the default) draws the whole printed sheet with its title block and key. drawing draws only what's on the plan, as large as it fits"
             },
             "position": {
               "type": "string",
@@ -397,12 +353,7 @@
                   "type": "number"
                 }
               },
-              "required": [
-                "x0",
-                "y0",
-                "x1",
-                "y1"
-              ],
+              "required": ["x0", "y0", "x1", "y1"],
               "description": "Draws a closer view of this part of the plan, in millimetres: x from the centre line, y from the setting line. Such as { x0: -5000, y0: 0, x1: 5000, y1: 4000 }"
             },
             "grid": {
@@ -416,11 +367,7 @@
               "description": "The picture's width in pixels. 1600 if left out"
             }
           },
-          "required": [
-            "record",
-            "uuid",
-            "plan"
-          ]
+          "required": ["record", "uuid", "plan"]
         }
       },
       {
@@ -436,10 +383,7 @@
           "properties": {
             "record": {
               "type": "string",
-              "enum": [
-                "project",
-                "location"
-              ],
+              "enum": ["project", "location"],
               "description": "What the plan belongs to: a project (a show's plan) or a location (a venue's plan, such as its house rig)"
             },
             "uuid": {
@@ -455,10 +399,7 @@
               "properties": {
                 "record": {
                   "type": "string",
-                  "enum": [
-                    "project",
-                    "location"
-                  ]
+                  "enum": ["project", "location"]
                 },
                 "uuid": {
                   "type": "string"
@@ -467,11 +408,7 @@
                   "type": "string"
                 }
               },
-              "required": [
-                "record",
-                "uuid",
-                "plan"
-              ],
+              "required": ["record", "uuid", "plan"],
               "description": "A plan to start from, as { record, uuid, plan }: usually one of the venue's, on its location"
             },
             "steps": {
@@ -484,11 +421,7 @@
               "description": "What to do, in order. Each step is an object whose `do` is one of: add-position, update-position, add-fixtures, set-fixtures, number, renumber-units, move, rotate, delete, duplicate, mirror, arrange, add-shape, add-note, set-type, set-layer, set-info, set-page, update. The guide function lists what each does, and with a step's name as its topic gives every field the step takes. Such as { \"do\": \"add-fixtures\", \"type\": \"etc-source-four-26\", \"position\": \"LX 1\", \"count\": 8, \"channelFrom\": 1 }. A later step can name what an earlier one made as \"$1\", \"$2\" and so on"
             }
           },
-          "required": [
-            "record",
-            "uuid",
-            "name"
-          ]
+          "required": ["record", "uuid", "name"]
         }
       },
       {
@@ -504,10 +437,7 @@
           "properties": {
             "record": {
               "type": "string",
-              "enum": [
-                "project",
-                "location"
-              ],
+              "enum": ["project", "location"],
               "description": "What the plan belongs to: a project (a show's plan) or a location (a venue's plan, such as its house rig)"
             },
             "uuid": {
@@ -536,12 +466,7 @@
               "description": "true to try the steps and return what would happen, without saving"
             }
           },
-          "required": [
-            "record",
-            "uuid",
-            "plan",
-            "steps"
-          ]
+          "required": ["record", "uuid", "plan", "steps"]
         }
       }
     ]
