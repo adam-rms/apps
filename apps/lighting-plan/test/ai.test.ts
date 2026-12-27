@@ -384,6 +384,41 @@ describe("editing", () => {
     expect(found.matched).toBe(4);
   });
 
+  test("a boom has a bottom height, and its fixtures a height label", async () => {
+    const { files, ref, plan } = await example();
+    await fn.edit(
+      {
+        ...ref,
+        steps: [
+          {
+            do: "update-position",
+            position: "Boom SL",
+            set: { bottomHeightMm: 1000 },
+          },
+          {
+            do: "set-type",
+            type: "etc-source-four-36",
+            labels: { height: "right" },
+          },
+        ],
+      },
+      files,
+    );
+    const boom = plan().positions.find((p) => p.name === "Boom SL")!;
+    expect(boom.zBottom).toBe(1000);
+    const type = plan().fixtureTypes.find((t) =>
+      t.labels.some((label) => label.field === "height"),
+    );
+    expect(type?.name).toMatch(/36/);
+    const read = (await fn.read(ref, files)) as unknown as {
+      positions: { name: string }[];
+    };
+    expect(read.positions.find((p) => p.name === "Boom SL")).toMatchObject({
+      heightMm: 3000,
+      bottomHeightMm: 1000,
+    });
+  });
+
   test("a fixture moved beside its boom still hangs on it", async () => {
     const { files, ref, plan } = await example();
     const boom = plan().positions.find((p) => p.name === "Boom SL")!;

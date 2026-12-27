@@ -125,6 +125,9 @@ export function describePlan(plan: PlanDocument) {
               ...(position.path.length > 2 && { path: position.path }),
             }),
         heightMm: position.z,
+        ...(position.zBottom !== null && {
+          bottomHeightMm: position.zBottom,
+        }),
         fixtures: on.length,
         // The weight of the fixtures that have one. It's the least the position carries when
         // `fixturesWithNoWeight` is above 0: those are left out, never counted as weighing nothing.

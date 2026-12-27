@@ -6,7 +6,7 @@
 // changed here is exactly what the editor would have made.
 import { z } from "zod";
 import {
-  FIXTURE_FIELDS,
+  LABEL_FIELDS,
   backdropSchema,
   fixtureSchema,
   fixtureTypeSchema,
@@ -183,6 +183,12 @@ const positionFields = {
     .nullable()
     .describe(
       "Height above the stage floor. For a boom, the height of its top",
+    ),
+  bottomHeightMm: z
+    .number()
+    .nullable()
+    .describe(
+      "For a boom, ladder or drop bar: the height of its lower end, written with its name, such as (1.2 m to 3 m)",
     ),
   widthMm: z
     .number()
@@ -579,12 +585,12 @@ const STEPS = {
         ),
       labels: z
         .partialRecord(
-          z.enum(FIXTURE_FIELDS),
+          z.enum(LABEL_FIELDS),
           z.enum(["inside", "front", "behind", "left", "right", "none"]),
         )
         .optional()
         .describe(
-          'Where each field is written beside every fixture of the type, such as { "channel": "inside", "colour": "front", "unit": "behind" }. none takes a label off',
+          'Where each field is written beside every fixture of the type, such as { "channel": "inside", "colour": "front", "unit": "behind" }. `height` writes each fixture\'s own height, which suits booms and drop bars, and follows it when the height changes. Fixtures on a boom are drawn in a row, so put it to the left or right of them, where it can\'t run under the next one. none takes a label off',
         ),
       labelSizePaperMm: z
         .number()
@@ -980,6 +986,7 @@ const DO: {
       kind,
       path,
       z: step.heightMm ?? null,
+      zBottom: step.bottomHeightMm ?? null,
       ...(step.widthMm !== undefined && { widthMm: step.widthMm }),
       ...(step.safeWorkingLoadKg !== undefined && {
         safeWorkingLoadKg: step.safeWorkingLoadKg,
@@ -1003,7 +1010,8 @@ const DO: {
 
   "update-position"(plan, step) {
     const position = findPosition(plan, step.position);
-    const { from, to, heightMm, layer, name, ...rest } = step.set;
+    const { from, to, heightMm, bottomHeightMm, layer, name, ...rest } =
+      step.set;
     if ((from === undefined) !== (to === undefined))
       throw new ToolError(
         "Give both `from` and `to` to move a position's ends.",
@@ -1024,6 +1032,7 @@ const DO: {
       ...rest,
       ...(name !== undefined && { name }),
       ...(heightMm !== undefined && { z: heightMm }),
+      ...(bottomHeightMm !== undefined && { zBottom: bottomHeightMm }),
       layerId,
       path,
     });
@@ -1596,7 +1605,7 @@ const DO: {
         ...type,
         labels: placeLabel(
           type,
-          field as (typeof FIXTURE_FIELDS)[number],
+          field as (typeof LABEL_FIELDS)[number],
           where === "none" ? null : (where as (typeof PLACES)[number]["value"]),
           scale,
         ),
