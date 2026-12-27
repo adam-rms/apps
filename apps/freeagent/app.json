@@ -3,6 +3,7 @@
   "name": "FreeAgent",
   "description": "Sends each invoice and credit note to FreeAgent when it's issued, with one line for each VAT rate. Connect it to your FreeAgent account on the App's page.",
   "code": "src/index.js",
+  "logo": "logo.png",
   "manifest": {
     "permissions": ["INVOICES.VIEW"],
     "functions": ["invoices.get"],
