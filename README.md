@@ -10,6 +10,7 @@ They're open source so you can see how a real App is built, and copy from them f
 | [QuickBooks Online](apps/quickbooks) | Sends each issued invoice and credit note to QuickBooks Online                | The same, with another service's API                                   |
 | [FreeAgent](apps/freeagent)          | Sends each issued invoice and credit note to FreeAgent                        | The same, with another service's API                                   |
 | [Stage planner](apps/stage-planner)  | Plans a Stairville Tour Stage deck on each project, on the venue's floor plan | A React page: the page bridge, files, storage, stock and project lines |
+| [Lighting plan](apps/lighting-plan)  | Draws a lighting plan on each project, saved with its files                   | A page with a saved document: a Zod schema, versions, files            |
 
 ## Writing your own App
 

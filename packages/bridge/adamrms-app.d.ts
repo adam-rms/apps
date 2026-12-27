@@ -59,6 +59,24 @@ export interface PageContext {
   storage: PageStorageAccess;
   /** Whether the member may change the record's files through the page. */
   canWriteFiles: boolean;
+  /** Public links. Missing on an AdamRMS from before they existed. */
+  publicLinks?: {
+    /** Whether the page may make public links and this member may create one. */
+    canCreate: boolean;
+  };
+  /**
+   * Set when the page was opened through a public link, by someone who isn't signed in. Then
+   * `member.uuid`, `member.name`, `record.uuid`, `organisation.uuid` and `organisation.slug` are
+   * empty, `canCall` is empty, and the page can keep or change nothing. `publicLinks.read` gives
+   * the file the link shows.
+   */
+  publicLink?: {
+    /** What the member who made the link called it. */
+    name: string;
+    createdAt: string;
+    /** When the link stops working, or null if it works until it's revoked. */
+    expiresAt: string | null;
+  };
 }
 
 /** A value kept through the bridge, with the version to pass back as `ifVersion`. */
@@ -122,6 +140,48 @@ export interface Files {
   delete(fileUuid: string, options?: { ifVersion?: number }): Promise<unknown>;
 }
 
+/** A public link, as its page sees it. Its address is never given to a page. */
+export interface PublicLink {
+  uuid: string;
+  name: string;
+  /** `EXPIRED` links no longer open, and stay listed until they're revoked. */
+  state: "ACTIVE" | "EXPIRED" | "REVOKED";
+  /** The file the link shows. */
+  fileUUID: string;
+  /** The member who made it. */
+  createdByUUID: string;
+  createdAt: string;
+  expiresAt: string | null;
+  /** When someone last opened it, to the hour. */
+  lastOpenedAt: string | null;
+}
+
+/**
+ * Public links: an address anyone can open, without signing in, to see one file the App added
+ * to the page's record, shown by this page. The page's manifest sets `publicLinks: true`.
+ */
+export interface PublicLinks {
+  /** This page's links on the record that haven't been revoked: the member's own, or everyone's if they may see those. */
+  list(): Promise<{ links: PublicLink[] }>;
+  /**
+   * Asks to make a link to a file this App added to the record. AdamRMS asks the member first,
+   * naming the file, and then shows them the link's address. Resolves with the link, or `null`
+   * if the member chose not to. The link shows the file as it is whenever it's opened, so
+   * replacing the file changes what the link shows.
+   */
+  create(link: {
+    fileUuid: string;
+    /** What to call the link, such as who it's for. */
+    name: string;
+    /** An ISO 8601 time in the future, or null for a link that works until it's revoked. */
+    expiresAt: string | null;
+  }): Promise<PublicLink | null>;
+  /** Stops a link working at once. The member can revoke their own, or anyone's if they're allowed to. */
+  revoke(uuid: string): Promise<{ link: PublicLink }>;
+  /** Only when the page was opened through a public link (`context.publicLink`): the file it shows. */
+  read(): Promise<{ data: ArrayBuffer }>;
+}
+
 /** A connected page. */
 export interface AdamRMSPage {
   context: PageContext;
@@ -131,6 +191,7 @@ export interface AdamRMSPage {
   };
   storage: { app: Values; member: Values };
   files: Files;
+  publicLinks: PublicLinks;
   thumbnails: {
     /** A thumbnail, such as an asset type's `thumbnailUUID`. Show it with `URL.createObjectURL`. */
     get(uuid: string): Promise<Blob>;
@@ -140,6 +201,13 @@ export interface AdamRMSPage {
     openLink(url: string): Promise<unknown>;
     /** While true, AdamRMS asks before the browser tab closes or reloads. */
     unsaved(unsaved: boolean): Promise<unknown>;
+    /**
+     * Asks the member to scan a barcode or QR code with AdamRMS's own scanner, which says which
+     * App asked. `value` is the text of what was scanned, such as an asset's tag. Resolves with
+     * `null` if the member closed the scanner without scanning. Starting another scan ends the
+     * one before it with `null`.
+     */
+    scan(): Promise<{ value: string } | null>;
   };
   /** Sets the page's own path in AdamRMS's address, so Back and Forward work. */
   navigate(path: string, options?: { replace?: boolean }): Promise<unknown>;

@@ -62,7 +62,8 @@ class AdamRMSPage {
     /**
      * The page's context: organisation, member, locale, colour scheme, record, path, `canCall`
      * (which listed functions the member may call), `storage` and `canWriteFiles` (whether they
-     * may change the record's files here).
+     * may change the record's files here). `publicLinks.canCreate` says whether they may make a
+     * public link here, and `publicLink` is set when the page was opened through one.
      */
     this.context = null;
     this.ready = this.request("context.get").then((context) => {
@@ -117,6 +118,19 @@ class AdamRMSPage {
           ({ type, data }) => new Blob([data], { type }),
         ),
     };
+    /**
+     * Public links: an address anyone can open, without signing in, to see one file your App
+     * added to the page's record, shown by this page. The page's manifest sets `publicLinks`.
+     * `create` only asks: AdamRMS shows the member what a public link means and, if they agree,
+     * the link's address. A page is never given the address. Opened through a link, the page's
+     * context has `publicLink`, `read` gives the file, and nothing else is available.
+     */
+    this.publicLinks = {
+      list: () => this.request("publicLinks.list"),
+      create: (link) => this.request("publicLinks.create", link),
+      revoke: (uuid) => this.request("publicLinks.revoke", { uuid }),
+      read: () => this.request("publicLinks.read"),
+    };
     this.ui = {
       /** Opens an address on a host your App lists in `linkHosts`, after AdamRMS shows it. */
       openLink: (url) => this.request("ui.openLink", { url }),
@@ -125,6 +139,12 @@ class AdamRMSPage {
        * Moving to another tab of the project closes the page without asking, so save as you go.
        */
       unsaved: (unsaved) => this.request("ui.unsaved", { unsaved }),
+      /**
+       * Asks the member to scan a barcode or QR code. AdamRMS opens its own scanner, which says
+       * which App asked. Gives `{ value }`, or `null` if the member closed it without scanning.
+       * A page can't use the camera itself.
+       */
+      scan: () => this.request("ui.scan"),
     };
   }
 
