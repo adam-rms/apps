@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { newPlan, type PlanDocument } from "../src/model";
+import {
+  backdropSchema,
+  fixtureSchema,
+  fixtureTypeSchema,
+  newPlan,
+  type PlanDocument,
+} from "../src/model";
 
 // A stand-in for AdamRMS: nothing here reaches a real organisation.
 const bridge = vi.hoisted(() => ({
@@ -32,59 +38,31 @@ import { planFromVenuePlan } from "../src/adamrms/houseRig";
 function rigged(): PlanDocument {
   const plan = newPlan("Rig plan");
   const layerId = plan.layers[2].id;
+  // Parsed, so fields the model gains later get their defaults here too.
   const type = (id: string, name: string, assetTypeUuid: string | null) =>
-    plan.fixtureTypes.push({
-      id,
-      name,
-      shortName: "",
-      manufacturer: "",
-      wattage: null,
-      weightKg: null,
-      lamp: "",
-      frameSize: "",
-      beamAngle: null,
-      fieldAngle: null,
-      modes: [],
-      symbol: { key: null, path: "M-150 -200H150V200H-150Z", detailPath: "" },
-      labels: [],
-      assetTypeUuid,
-    });
+    plan.fixtureTypes.push(
+      fixtureTypeSchema.parse({
+        id,
+        name,
+        symbol: { path: "M-150 -200H150V200H-150Z" },
+        assetTypeUuid,
+      }),
+    );
   type("profile", "Source Four 26°", "at-profile");
   type("fresnel", "Rama Fresnel", "at-fresnel");
   type("spot", "Follow spot", null);
   type("unused", "Par 64", "at-par");
   const fixture = (id: string, typeId: string, assetUuid: string | null) =>
-    plan.fixtures.push({
-      id,
-      layerId,
-      groupId: null,
-      typeId,
-      positionId: null,
-      at: { x: 0, y: 0 },
-      z: null,
-      rotation: 0,
-      schematic: null,
-      focus: null,
-      inUse: true,
-      labelOffsets: {},
-      unit: "",
-      channel: id,
-      dimmer: "",
-      universe: null,
-      address: null,
-      mode: "",
-      circuit: "",
-      colour: "",
-      frost: "",
-      gobo: "",
-      purpose: "",
-      focusNote: "",
-      accessories: [],
-      notes: "",
-      custom: {},
-      assetUuid,
-      venueOwned: false,
-    });
+    plan.fixtures.push(
+      fixtureSchema.parse({
+        id,
+        layerId,
+        typeId,
+        at: { x: 0, y: 0 },
+        channel: id,
+        assetUuid,
+      }),
+    );
   fixture("1", "profile", "asset-1");
   fixture("2", "profile", "asset-2");
   fixture("3", "profile", null);
@@ -410,18 +388,16 @@ describe("starting from a venue's plan", () => {
     venue.info.revision = "Rev C";
     venue.info.date = "2026";
     venue.page.titleBlock.logoFileUuid = "logo";
-    venue.backdrops.push({
-      id: "b1",
-      layerId: venue.layers[0].id,
-      groupId: null,
-      shownIn: "both",
-      file: { on: "project", fileUuid: "ground-plan" },
-      at: { x: 0, y: 0 },
-      widthMm: 20_000,
-      heightMm: 15_000,
-      rotation: 0,
-      opacity: 1,
-    });
+    venue.backdrops.push(
+      backdropSchema.parse({
+        id: "b1",
+        layerId: venue.layers[0].id,
+        file: { on: "project", fileUuid: "ground-plan" },
+        at: { x: 0, y: 0 },
+        widthMm: 20_000,
+        heightMm: 15_000,
+      }),
+    );
     const plan = planFromVenuePlan(venue, "Spring show");
     expect(plan.id).not.toBe(venue.id);
     expect(plan.name).toBe("Spring show");
