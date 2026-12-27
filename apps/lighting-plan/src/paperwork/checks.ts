@@ -17,7 +17,9 @@ export interface Issue {
     | "OVER_LOAD"
     | "TEXT_TOO_SMALL"
     | "TEXT_OVERLAP"
-    | "TEXT_OFF_SHEET";
+    | "TEXT_OFF_SHEET"
+    | "FIXTURES_OVERLAP"
+    | "FIXTURES_TOO_CLOSE";
   /** A problem stops the rig working as drawn. A warning is worth a look, and may be meant. */
   level: "problem" | "warning";
   message: string;

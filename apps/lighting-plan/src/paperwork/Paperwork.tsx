@@ -6,6 +6,7 @@ import { Checks } from "./Checks";
 import { FixtureTable } from "./FixtureTable";
 import { checkReadability } from "./readability";
 import { Reports } from "./Reports";
+import { checkSpacing } from "./spacing";
 import type { ReportLayout } from "./reports";
 
 export interface PaperworkProps {
@@ -47,7 +48,11 @@ export function Paperwork({
   const [tab, setTab] = useState<string | null>("fixtures");
   const [selectedOnly, setSelectedOnly] = useState(false);
   const issues = useMemo(
-    () => [...checkPlan(plan), ...checkReadability(plan)],
+    () => [
+      ...checkPlan(plan),
+      ...checkSpacing(plan),
+      ...checkReadability(plan),
+    ],
     [plan],
   );
   const problems = issues.filter((issue) => issue.level === "problem").length;
@@ -100,14 +105,14 @@ export function Paperwork({
               setSelectedOnly(true);
               setTab("fixtures");
             }}
-            minTextPaperMm={plan.page.minTextPaperMm}
-            onMinTextPaperMm={
+            page={plan.page}
+            onPage={
               readOnly
                 ? undefined
-                : (minTextPaperMm) =>
+                : (changes, label) =>
                     onChange(
-                      { ...plan, page: { ...plan.page, minTextPaperMm } },
-                      "Set smallest text",
+                      { ...plan, page: { ...plan.page, ...changes } },
+                      label,
                     )
             }
           />
