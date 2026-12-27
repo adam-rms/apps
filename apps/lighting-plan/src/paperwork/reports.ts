@@ -4,6 +4,7 @@ import type { PlanDocument } from "../model";
 import { round } from "./checks";
 import {
   compareText,
+  cellRows,
   footprint,
   planColumns,
   planRows,
@@ -70,9 +71,10 @@ const labels = (plan: PlanDocument, keys: ColumnKey[]) =>
 
 const sum = (rows: Row[], of: (row: Row) => number) =>
   rows.reduce((total, row) => total + of(row), 0);
-const watts = (rows: Row[]) => sum(rows, (row) => row.type?.wattage ?? 0);
+const watts = (rows: Row[]) =>
+  round(sum(rows, (row) => (row.type?.wattage ?? 0) * row.share));
 const kilos = (rows: Row[]) =>
-  round(sum(rows, (row) => row.type?.weightKg ?? 0));
+  round(sum(rows, (row) => (row.type?.weightKg ?? 0) * row.share));
 
 function grouped<T>(items: T[], key: (item: T) => string): [string, T[]][] {
   const groups = new Map<string, T[]>();
@@ -84,7 +86,7 @@ function grouped<T>(items: T[], key: (item: T) => string): [string, T[]][] {
   return [...groups];
 }
 
-/** Every light in use, by channel. */
+/** Every light in use, by channel. A fixture with several cells has a row for each. */
 function channelHookup(plan: PlanDocument): Report {
   const keys = [
     "channel",
@@ -99,7 +101,7 @@ function channelHookup(plan: PlanDocument): Report {
     "notes",
   ];
   const rows = sortRows(
-    planRows(plan).filter((row) => row.fixture.inUse),
+    cellRows(plan).filter((row) => row.fixture.inUse),
     ["channel", "position", "unit"],
   );
   return {
@@ -163,7 +165,7 @@ function addressSchedule(plan: PlanDocument): Report {
     "mode",
     "purpose",
   ];
-  const used = planRows(plan).filter((row) => row.fixture.inUse);
+  const used = cellRows(plan).filter((row) => row.fixture.inUse);
   const addressed = sortRows(
     used.filter((row) => row.fixture.address !== null),
     ["address", "channel"],
@@ -265,7 +267,7 @@ function equipmentList(plan: PlanDocument): Report {
 function circuitSchedule(plan: PlanDocument): Report {
   const keys = ["position", "unit", "type", "channel", "dimmer", "wattage"];
   const rows = sortRows(
-    planRows(plan).filter((row) => row.fixture.inUse && row.fixture.circuit),
+    cellRows(plan).filter((row) => row.fixture.inUse && row.fixture.circuit),
     ["circuit", "position", "unit"],
   );
   const load = (label: string, on: Row[]) =>
@@ -336,7 +338,7 @@ const cuts = (text: string) =>
 
 /** The pieces of each colour and frost to cut, by frame size, and the sheets that takes. */
 function colourCutList(plan: PlanDocument, sheet: ColourSheet): Report {
-  const pieces = planRows(plan)
+  const pieces = cellRows(plan)
     .filter((row) => row.fixture.inUse)
     .flatMap((row) =>
       [...cuts(row.fixture.colour), ...cuts(row.fixture.frost)].map(
@@ -491,7 +493,7 @@ function positionSummary(plan: PlanDocument): Report {
 /** One row for each channel's patch, as plain columns a lighting desk or a spreadsheet can read. */
 function patch(plan: PlanDocument): Report {
   const rows = sortRows(
-    planRows(plan).filter(
+    cellRows(plan).filter(
       (row) => row.fixture.inUse && row.fixture.address !== null,
     ),
     ["channel", "address"],
@@ -614,7 +616,7 @@ export function buildCustomReport(
   const columns = pick(plan, layout.columns);
   const group = all.find((column) => column.key === layout.groupBy);
   const rows = sortRows(
-    planRows(plan).filter((row) => layout.includeSpares || row.fixture.inUse),
+    cellRows(plan).filter((row) => layout.includeSpares || row.fixture.inUse),
     [...(group ? [group.key] : []), ...layout.sortBy],
     all,
   );

@@ -1,7 +1,9 @@
 // Changes to a plan from the paperwork. Each returns a new document and leaves the one it was
 // given alone, so whatever holds the open plan can keep the old one as an undo step.
+import { numberCells } from "../canvas/cells";
 import type { Fixture, PlanDocument } from "../model";
 import {
+  cellCount,
   customName,
   distanceAlong,
   footprint,
@@ -58,6 +60,17 @@ function patchFor(
     if (text.length > TEXT_FIELDS[field])
       return {
         message: `Too long. Use ${TEXT_FIELDS[field]} characters or fewer.`,
+      };
+    // A colour set from the table goes in every cell of a fixture with several.
+    if (field === "colour")
+      return {
+        patch: (fixture) => ({
+          colour: text,
+          otherCells: fixture.otherCells.map((cell) => ({
+            ...cell,
+            colour: text,
+          })),
+        }),
       };
     return { patch: () => ({ [field]: text }) };
   }
@@ -186,7 +199,9 @@ export function fillSequence(
   rows: Row[],
   sequence: Sequence,
 ): EditResult {
-  const patches = new Map<string, Partial<Fixture>>();
+  // A fixture with several cells is numbered cell by cell: its first cell takes the next number
+  // and the rest count on from it, so the fixture after it starts clear of them all.
+  const patches = new Map<string, (fixture: Fixture) => Fixture>();
   if (sequence.field === "address") {
     let { universe, start: address } = sequence;
     if (!(address >= 1 && address <= 512) || !(universe >= 1))
@@ -197,26 +212,33 @@ export function fillSequence(
         universe += 1;
         address = 1;
       }
-      patches.set(row.fixture.id, { universe, address });
+      const first = { universe, address };
+      patches.set(row.fixture.id, (fixture) =>
+        numberCells({ ...fixture, ...first }, cellCount(row)),
+      );
       address += size;
     }
   } else {
-    if (!Number.isInteger(sequence.start) || !Number.isInteger(sequence.step))
+    const { field, start, step } = sequence;
+    if (!Number.isInteger(start) || !Number.isInteger(step))
       return fail("Enter whole numbers to start from and to step by.");
-    rows.forEach((row, index) =>
-      patches.set(row.fixture.id, {
-        [sequence.field]: String(sequence.start + index * sequence.step),
-      }),
-    );
+    let next = start;
+    for (const row of rows) {
+      const value = String(next);
+      const cells = field === "channel" ? cellCount(row) : 1;
+      patches.set(row.fixture.id, (fixture) =>
+        numberCells({ ...fixture, [field]: value }, cells),
+      );
+      next += step * cells;
+    }
   }
   return {
     ok: true,
     plan: {
       ...plan,
-      fixtures: plan.fixtures.map((fixture) => ({
-        ...fixture,
-        ...patches.get(fixture.id),
-      })),
+      fixtures: plan.fixtures.map(
+        (fixture) => patches.get(fixture.id)?.(fixture) ?? fixture,
+      ),
     },
   };
 }

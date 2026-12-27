@@ -722,3 +722,204 @@ describe("readability", () => {
     );
   });
 });
+
+describe("fixtures with several cells", () => {
+  /** The rig with a four-cell batten on LX 2, its cells on channels 31 to 34 from address 2/201. */
+  function withBatten(): PlanDocument {
+    const plan = rig();
+    return planDocumentSchema.parse({
+      ...plan,
+      fixtureTypes: [
+        ...plan.fixtureTypes,
+        {
+          id: "batten",
+          name: "Batten",
+          wattage: 2000,
+          weightKg: 12,
+          frameSize: "185 mm",
+          cells: 4,
+          symbol: { path: "M0 0" },
+        },
+      ],
+      fixtures: [
+        ...plan.fixtures,
+        {
+          id: "k",
+          layerId: plan.layers[2].id,
+          typeId: "batten",
+          positionId: "lx2",
+          at: { x: 3000, y: 2000 },
+          unit: "4",
+          channel: "31",
+          universe: 2,
+          address: 201,
+          circuit: "B1",
+          colour: "L119",
+          otherCells: [
+            {
+              channel: "32",
+              universe: 2,
+              address: 202,
+              circuit: "B2",
+              colour: "L124",
+            },
+            {
+              channel: "33",
+              universe: 2,
+              address: 203,
+              circuit: "B3",
+              colour: "L106",
+            },
+            {
+              channel: "34",
+              universe: 2,
+              address: 204,
+              circuit: "B4",
+              colour: "L119",
+            },
+          ],
+        },
+      ],
+    });
+  }
+
+  it("gives each cell a row in the hookup, address schedule and patch", () => {
+    const plan = withBatten();
+    const hookup = buildReport(plan, "channel-hookup").sections[0].rows;
+    expect(
+      hookup
+        .filter((row) => row[5] === "Batten")
+        .map((row) => [row[0], row[2], row[4], row[7]]),
+    ).toEqual([
+      ["31", "2/201", "4 cell 1", "L119"],
+      ["32", "2/202", "4 cell 2", "L124"],
+      ["33", "2/203", "4 cell 3", "L106"],
+      ["34", "2/204", "4 cell 4", "L119"],
+    ]);
+    const universe2 = buildReport(plan, "address-schedule").sections[1];
+    expect(universe2.rows.map((row) => row[0])).toEqual([
+      "1 to 16",
+      "17 to 32",
+      "33 to 200",
+      "201",
+      "202",
+      "203",
+      "204",
+      "205 to 512",
+    ]);
+    expect(universe2.footer![0]).toBe("36 used, 476 free");
+    const patch = buildReport(plan, "patch").sections[0].rows;
+    expect(patch.find((row) => row[0] === "33")!.slice(0, 4)).toEqual([
+      "33",
+      "2",
+      "203",
+      "1",
+    ]);
+  });
+
+  it("shows a fixture once, with every cell's numbers, where a row is a fixture", () => {
+    const plan = withBatten();
+    const row = buildReport(plan, "instrument-schedule").sections[1].rows.find(
+      (row) => row[1] === "Batten",
+    )!;
+    // Unit, type, purpose, channel, dimmer, address, circuit, colour.
+    expect(row.slice(0, 8)).toEqual([
+      "4",
+      "Batten",
+      "",
+      "31-34",
+      "",
+      "2/201-204",
+      "B1, B2, B3, B4",
+      "L119, L124, L106",
+    ]);
+    // Still one fixture in the counts, with its whole wattage and weight.
+    expect(
+      buildReport(plan, "equipment-list").sections[0].rows.find(
+        (row) => row[0] === "Batten",
+      ),
+    ).toEqual(["Batten", "", "1", "0", "1", "2000", "12"]);
+  });
+
+  it("splits a fixture's load between its cells' circuits and cuts colour for each", () => {
+    const plan = withBatten();
+    const circuits = buildReport(plan, "circuit-schedule");
+    const b2 = circuits.sections.find(
+      (section) => section.heading === "Circuit B2",
+    )!;
+    expect(b2.footer!.at(-1)).toBe("500");
+    expect(circuits.footer!.at(-1)).toBe("3500");
+    const cuts = buildReport(plan, "colour-cut-list").sections[0].rows;
+    expect(cuts.find((row) => row[0] === "L119")!.slice(0, 3)).toEqual([
+      "L119",
+      "185 mm",
+      "2",
+    ]);
+    expect(cuts.find((row) => row[0] === "L124")![2]).toBe("1");
+  });
+
+  it("checks channels and addresses for each cell", () => {
+    const plan = withBatten();
+    const kinds = () => checkPlan(plan).map((issue) => issue.kind);
+    expect(kinds()).not.toContain("ADDRESS_OVERLAP");
+    // The batten's third cell lands on an LED wash, which runs from 2/17 to 2/32.
+    plan.fixtures[8].otherCells[1].address = 20;
+    const overlap = checkPlan(plan).find(
+      (issue) => issue.kind === "ADDRESS_OVERLAP",
+    )!;
+    expect(overlap.fixtureIds).toEqual(["f", "k"]);
+    expect(overlap.message).toContain("Batten, cell 3 (20 to 20)");
+    plan.fixtures[8].otherCells[1].address = 203;
+    plan.fixtures[8].otherCells[2].channel = "";
+    plan.fixtures[8].otherCells[2].address = null;
+    expect(kinds()).toEqual(
+      expect.arrayContaining(["NO_CHANNEL", "NO_ADDRESS"]),
+    );
+    plan.fixtures[8].otherCells[2].channel = "10";
+    const shared = checkPlan(plan).find(
+      (issue) => issue.kind === "DUPLICATE_CHANNEL",
+    )!;
+    expect(shared.fixtureIds).toEqual(["a", "k"]);
+  });
+
+  it("numbers every cell when filling a sequence, and starts the next fixture clear of them", () => {
+    const plan = withBatten();
+    const rows = orderForSequence(plan, ["k", "g"], "plan");
+    expect(rows.map((row) => row.fixture.id)).toEqual(["g", "k"]);
+    const channels = fillSequence(plan, rows.reverse(), {
+      field: "channel",
+      start: 51,
+      step: 1,
+    });
+    if (!channels.ok) throw new Error(channels.message);
+    const [g, k] = [channels.plan.fixtures[6], channels.plan.fixtures[8]];
+    expect([k.channel, ...k.otherCells.map((cell) => cell.channel)]).toEqual([
+      "51",
+      "52",
+      "53",
+      "54",
+    ]);
+    expect(g.channel).toBe("55");
+    const addresses = fillSequence(plan, rows, {
+      field: "address",
+      universe: 1,
+      start: 301,
+    });
+    if (!addresses.ok) throw new Error(addresses.message);
+    const batten = addresses.plan.fixtures[8];
+    expect([
+      batten.address,
+      ...batten.otherCells.map((cell) => cell.address),
+    ]).toEqual([301, 302, 303, 304]);
+    expect(batten.otherCells[0].universe).toBe(1);
+    expect(addresses.plan.fixtures[6].address).toBe(305);
+  });
+
+  it("sets a colour on every cell", () => {
+    const result = setFixtureField(withBatten(), ["k"], "colour", "L201");
+    expect(
+      result.ok &&
+        result.plan.fixtures[8].otherCells.map((cell) => cell.colour),
+    ).toEqual(["L201", "L201", "L201"]);
+  });
+});
