@@ -18,6 +18,8 @@ export const TOOL_TIPS: Record<string, string> = {
   rectangle: "Drag to draw a rectangle, such as a rostrum or a flat.",
   ellipse: "Drag to draw an ellipse or a circle.",
   note: "Click where a note goes, then type it.",
+  dimension:
+    "Drag between two points to write the distance between them on the plan.",
 };
 
 /**
@@ -53,6 +55,8 @@ export const SELECTION_HINTS = {
   line: "Drag a square handle to move that end of the line.",
   sized: "Drag a corner handle to resize it. The opposite corner stays put.",
   note: "Double-click the note to change its text.",
+  dimension:
+    "Drag an end onto a fixture, the end of a position or the corner of a shape to fix it there. The distance follows when that thing moves.",
   backdrop:
     "To make the picture true to scale, open **Details** and choose **Set scale from two points**.",
   several:
@@ -80,7 +84,7 @@ export const BUTTON_TIPS = {
   },
   backdrop: {
     label: "Add backdrop",
-    help: "A picture to draw over, such as the venue's ground plan. Set its scale from two points once it's on the plan.",
+    help: "A picture or the first page of a PDF to draw over, such as the venue's ground plan. Set its scale from two points once it's on the plan.",
   },
   fixtureType: {
     label: "Fixture type",
@@ -111,7 +115,7 @@ export const BUTTON_TIPS = {
   },
   sheet: {
     label: "Sheet",
-    help: "Paper size, scale, the grid things snap to, metres or feet, colour fills, and the title block.",
+    help: "Paper size, scale, the grid things snap to, metres or feet, colour fills, and the title block with its logo.",
   },
   details: {
     label: "Details",
@@ -127,7 +131,7 @@ export const BUTTON_TIPS = {
   },
   pdf: {
     label: "Export PDF",
-    help: "Downloads the plan as it's drawn, at the sheet's paper size and scale. The arrow beside it fits the plan to A4 or A3 for a desk printer.",
+    help: "Downloads the plan as it's drawn, at the sheet's paper size and scale. The arrow beside it prints a large sheet across A4 or A3 pages, fits it to one page, or exports every sheet in one file.",
   },
   help: {
     label: "Help",
@@ -227,7 +231,7 @@ export const GUIDE: GuideSection[] = [
     body: [
       "A plan is a drawing of what hangs where: the positions, the fixtures on them, and enough of the venue to make sense of it. It's saved with the project's files, and saves itself as you work.",
       [
-        "Choose **Sheet** and set the paper size and scale, such as A1 at 1:25. Fill in the title block while you're there, and choose whether lengths are shown in metres or in feet and inches.",
+        "Choose **Sheet** and set the paper size and scale, such as A1 at 1:25. Fill in the title block while you're there, add a logo to it with **Add logo**, and choose whether lengths are shown in metres or in feet and inches.",
         "If you have a picture of the venue's ground plan, add it with **Add backdrop** and set its scale.",
         "Draw the positions with **Add position** (`B`).",
         "Hang fixtures on them with **Add fixture** (`F`).",
@@ -244,6 +248,7 @@ export const GUIDE: GuideSection[] = [
       "Choose **Add position** (`B`) and drag from one end to the other. Hold `Shift` to keep it level or upright. It gets the next free name, which you can change in **Details**.",
       "Select a position to see a square handle at each end. Drag one to move that end. Drag the position itself, and its fixtures go with it.",
       "In **Details**, set the position's kind, such as bar, truss, ladder or boom, and its height, which is written beside its name. **Number units along it** numbers its fixtures in order.",
+      "**Ruler marks every** draws a tick along the position at the spacing you enter, such as every 500 mm, to measure hanging places from.",
       "Any box that takes a length accepts millimetres, metres, or feet and inches. For example: 2400, 2.4m or 8' 6\".",
     ],
   },
@@ -258,6 +263,16 @@ export const GUIDE: GuideSection[] = [
       "Hold `Alt` while you place or drag a fixture to put it exactly where the pointer is, on no position and off the grid.",
       "**Turning.** Select one fixture and drag its round handle. It turns in steps of 15°, or freely with `Alt` held. `[` and `]` turn whatever is selected by 15°, or by 1° with `Shift`.",
       "Channel, address, colour, purpose and the rest are in **Details** for the selected fixtures, and in the table in **Paperwork**.",
+    ],
+  },
+  {
+    id: "cells",
+    title: "Fixtures with several cells",
+    body: [
+      "Some fixtures are several lights in one, such as a batten with four circuits. Each cell has its own channel, address and colour.",
+      "Select one and find **Cells** in **Details**. Set how many cells every fixture of that type has. The usual channel, address and colour are its first cell, and a row appears for each of the others.",
+      "**Number cells on from the first** fills in the rest, counting up from the first cell's channel and address.",
+      "In **Paperwork**, each cell has its own row in the channel hookup, the schedules, the patch and the colour cut list.",
     ],
   },
   {
@@ -289,9 +304,10 @@ export const GUIDE: GuideSection[] = [
     body: [
       "**Draw line** (`L`), **Draw rectangle** (`R`) and **Draw ellipse** (`E`) draw the set and the building. Select a shape to change its line, fill and size in **Details**, or drag its handles.",
       "**Add note** (`T`) puts text on the plan. Double-click a note to change it.",
+      "**Add dimension** (`D`) writes the distance between two points. Drag from one to the other. Drop an end on a fixture, the end of a position or the corner of a shape and it stays fixed there, so the distance follows when that thing moves. Drag the end away to free it. **Details** sets how far the line stands off and the size of its text.",
       "**A backdrop** is a picture to draw over, such as a ground plan from the venue. To make it true to scale:",
       [
-        "Choose **Add backdrop** and pick a PNG, JPEG or WebP picture.",
+        "Choose **Add backdrop** and pick a PNG, JPEG or WebP picture, or a PDF. A PDF's first page is placed as a picture.",
         "With the picture selected, open **Details** and choose **Set scale from two points**.",
         "Drag between two points on the picture that you know the distance between, such as the two sides of the proscenium.",
         "Enter that distance in millimetres. For example: 8000 for an opening 8 m wide.",
@@ -317,6 +333,16 @@ export const GUIDE: GuideSection[] = [
     ],
   },
   {
+    id: "sheets",
+    title: "Several sheets",
+    body: [
+      "One plan can print as several sheets, such as the whole rig at 1:50 and the front of house at 1:25. They all show the same positions and fixtures. Each has its own paper, scale, layout and title block.",
+      "The sheets are listed at the bottom left of the drawing. **New sheet** adds one that starts as a copy of the sheet you're on. Choose a sheet to work on it.",
+      "On any sheet after the first, **Sheet** also has its name and **Delete sheet**. Deleting a sheet removes only that page, never anything drawn.",
+      "**Export PDF** makes the sheet you're on. The arrow beside it can export all the sheets in one file, numbered in the title block.",
+    ],
+  },
+  {
     id: "view",
     title: "Moving round the plan",
     body: [
@@ -334,6 +360,7 @@ export const GUIDE: GuideSection[] = [
       "**Fixtures** is a table of every fixture. Type in a cell to change it. Select several rows to change them together: **Set a field** gives them all the same value, such as a colour, and **Fill in sequence** numbers them in order, such as channels 1, 2, 3 along a bar. **Renumber units** numbers the fixtures along each position. **Columns** chooses what's shown and adds columns of your own.",
       "**Reports** makes the lists a show needs from the same information, such as the channel hookup, instrument schedule and colour cut list. Download each as a PDF or CSV. **New custom report** builds one with your own columns, grouping and order.",
       "**Checks** lists numbering and patch problems, such as addresses that overlap or a channel on two fixtures. **Show fixtures** takes you to them.",
+      "**Checks** also warns about the drawing. **Smallest spacing between fixtures** flags fixtures on one position that hang closer together than you allow, such as 450 mm. At 0, only fixtures that overlap at their real size are flagged. **Smallest text** flags text too small to read once printed.",
     ],
   },
   {
@@ -356,7 +383,8 @@ export const GUIDE: GuideSection[] = [
       "The plan saves itself a moment after each change. The toolbar says **Saved** when it's safe.",
       "If someone else changes the same plan while you have it open, it says **Not saved** and your later changes aren't kept. Go back to the list and open the plan again.",
       "**Undo** (`Ctrl` `Z`) steps back through your changes since you opened the plan.",
-      "**Export PDF** downloads the plan at the sheet's paper size and scale, with its title block and key. Layers set to be left off the printed plan aren't included. The arrow beside it exports the plan fitted to A4 or A3, which isn't at scale but suits a desk printer.",
+      "**Export PDF** downloads the plan at the sheet's paper size and scale, with its title block and key. Layers set to be left off the printed plan aren't included.",
+      "**No large printer?** The arrow beside **Export PDF** has two other ways to print. **Export across A4 pages**, or A3, keeps the plan at its true scale and splits it over as many pages as it needs. Each page overlaps the next by 10 mm, has corner marks to trim by, and says its row and column, so they tape together into the full sheet. **Export fitted to A4**, or A3, shrinks the whole plan onto one page, which isn't at scale but is handy to carry.",
     ],
   },
   {

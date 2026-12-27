@@ -24,6 +24,7 @@ export function hintFor({
   if (plan.backdrops.some((b) => b.id === id)) return SELECTION_HINTS.backdrop;
   const shape = plan.shapes.find((s) => s.id === id);
   if (shape?.kind === "polyline") return SELECTION_HINTS.line;
+  if (shape?.kind === "dimension") return SELECTION_HINTS.dimension;
   if (shape?.kind === "rectangle" || shape?.kind === "ellipse")
     return SELECTION_HINTS.sized;
   return null;
