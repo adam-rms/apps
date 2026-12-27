@@ -1,4 +1,4 @@
-// Opens a .lxxplot lighting plan file as a plan document. FORMAT.md describes the file.
+// Opens a .lxxplot lighting plan file as a plan document.
 import { librarySymbol } from "../../symbols";
 import { matchLibrarySymbol, type SymbolMatch } from "./librarySymbols";
 import { allItems, parsePlot } from "./parsePlot";

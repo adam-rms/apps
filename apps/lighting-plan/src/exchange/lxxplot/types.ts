@@ -33,7 +33,7 @@ export interface Style {
   stroke: boolean;
   strokeColour: Colour;
   strokeWidth: number;
-  /** The file's line style number. Only 0, a solid line, has been seen. */
+  /** The file's line style number. 0 is a solid line. */
   lineStyle: number;
   fill: boolean;
   fillColour: Colour;

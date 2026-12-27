@@ -1,7 +1,13 @@
 // Where the editor keeps plans in AdamRMS, through the page bridge: each plan is a JSON file
 // (src/model) on the record the page is on. A project holds the plans for a show. A location
 // holds its venue's plans, such as its house rig, which a project's plan can start from.
-import { planProblem, readPlan, writePlan, type PlanDocument } from "./model";
+import {
+  planProblem,
+  readPlan,
+  uid,
+  writePlan,
+  type PlanDocument,
+} from "./model";
 import { adamrms, AdamRMSError, type PageFile } from "./bridge";
 
 const encode = (value: unknown) =>
@@ -128,4 +134,72 @@ export async function savePicture(
     data: bytes.buffer as ArrayBuffer,
   });
   return file.uuid;
+}
+
+/** Saves a plan under a new name. Refused with CONFLICT if it was changed since it was read. */
+export async function renamePlan(
+  loaded: LoadedPlan,
+  name: string,
+): Promise<LoadedPlan> {
+  const plan = { ...loaded.plan, name };
+  return { plan, file: await savePlan(plan, loaded.file) };
+}
+
+/** Saves a copy of a plan as a new plan on the page's record. The copy shares the plan's pictures. */
+export async function duplicatePlan(
+  loaded: LoadedPlan,
+  name: string,
+): Promise<LoadedPlan> {
+  const plan = { ...loaded.plan, id: uid(), name };
+  return { plan, file: await savePlan(plan, null) };
+}
+
+/** A name for a copy of a plan that no plan in `taken` has, and that fits a plan's name. */
+export function copyName(name: string, taken: string[]): string {
+  for (let n = 1; ; n++) {
+    const suffix = n === 1 ? " (copy)" : ` (copy ${n})`;
+    const candidate = name.slice(0, 200 - suffix.length) + suffix;
+    if (!taken.includes(candidate)) return candidate;
+  }
+}
+
+/** The files on the page's record that only this plan draws: its backdrops and title block logo. */
+export function ownPictures(
+  plan: PlanDocument,
+  others: PlanDocument[],
+): string[] {
+  const pictures = (p: PlanDocument) => [
+    ...p.backdrops
+      .filter((backdrop) => backdrop.file.on === "project")
+      .map((backdrop) => backdrop.file.fileUuid),
+    ...(p.page.titleBlock.logoFileUuid ? [p.page.titleBlock.logoFileUuid] : []),
+    ...p.sheets.flatMap((sheet) =>
+      sheet.page.titleBlock.logoFileUuid
+        ? [sheet.page.titleBlock.logoFileUuid]
+        : [],
+    ),
+  ];
+  const shared = new Set(others.flatMap(pictures));
+  return [...new Set(pictures(plan))].filter((uuid) => !shared.has(uuid));
+}
+
+/**
+ * Deletes a plan's file, which AdamRMS moves to its trash. Refused with CONFLICT if the plan was
+ * changed since it was read. `pictures` are files only this plan draws (ownPictures), deleted
+ * with it: one that can't be deleted is left where it is.
+ */
+export async function deletePlan(
+  loaded: LoadedPlan,
+  pictures: string[],
+): Promise<void> {
+  await adamrms().files.delete(loaded.file.fileUuid, {
+    ifVersion: loaded.file.version,
+  });
+  await Promise.all(
+    pictures.map((uuid) =>
+      adamrms()
+        .files.delete(uuid)
+        .catch(() => undefined),
+    ),
+  );
 }
