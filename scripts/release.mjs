@@ -66,13 +66,18 @@ function payload(appDir) {
   const meta = JSON.parse(readFileSync(join(appDir, "app.json"), "utf8"));
   const pkg = JSON.parse(readFileSync(join(appDir, "package.json"), "utf8"));
   const [major, minor] = pkg.version.split(".");
+  const code = join(appDir, meta.code);
+  if (!existsSync(code))
+    throw new Error(
+      `${meta.key} has its code in ${code}, which doesn't exist. Run npm run build first.`,
+    );
   const body = {
     key: meta.key,
     version: `${major}.${minor}.${commitCount}`,
     name: meta.name,
     description: meta.description,
     manifest: meta.manifest,
-    code: readFileSync(join(appDir, meta.code), "utf8"),
+    code: readFileSync(code, "utf8"),
     sourceCommit: commit,
   };
   if (meta.pages) {
