@@ -84,6 +84,8 @@ function rigged(): PlanDocument {
       custom: {},
       assetUuid,
       venueOwned: false,
+      fill: null,
+      hiddenLabels: [],
     });
   fixture("1", "profile", "asset-1");
   fixture("2", "profile", "asset-2");
