@@ -2,7 +2,7 @@
 // copy of the plan issued for it (issue.ts), saved on the record beside the plan. A note in the
 // App's own values says which plan each link's copy is of, so the plan can be issued again.
 import type { PublicLink } from "@adam-rms/app-bridge";
-import { adamrms } from "../bridge";
+import { adamrms, AdamRMSError } from "../bridge";
 import type { PlanDocument } from "../model";
 import {
   issuedCopy,
@@ -17,6 +17,8 @@ export const MAX_ISSUE_BYTES = 20 * 1024 * 1024;
 
 interface LinkNote {
   planId: string;
+  /** The copy the link shows. Missing on a note made before it was kept. */
+  fileUuid?: string;
   paperwork: boolean;
   issuedAt: string;
 }
@@ -134,6 +136,7 @@ export async function createLink(
   }
   const note: LinkNote = {
     planId: plan.id,
+    fileUuid: file.uuid,
     paperwork: options.paperwork,
     issuedAt,
   };
@@ -155,6 +158,7 @@ export async function reissueLink(
   });
   const note: LinkNote = {
     planId: plan.id,
+    fileUuid: link.fileUUID,
     paperwork: link.paperwork,
     issuedAt,
   };
@@ -171,4 +175,32 @@ export async function revokeLink(link: PlanLink): Promise<void> {
   await adamrms()
     .storage.app.delete(NOTE_PREFIX + link.uuid)
     .catch(() => undefined);
+}
+
+/**
+ * Stops every public link to a plan, whoever made them, before the plan is deleted. It deletes
+ * the copy each link shows, which AdamRMS answers by revoking the link, so it works for links
+ * this member isn't allowed to see, and tells them nothing about those links.
+ */
+export async function stopPlanLinks(planId: string): Promise<void> {
+  if (adamrms().context.storage.app === "none") return;
+  const { keys } = await adamrms().storage.app.list({ prefix: NOTE_PREFIX });
+  for (const { key } of keys) {
+    const { value } = await adamrms().storage.app.get<LinkNote>(key);
+    // A note that doesn't say which copy its link shows is left for the links below.
+    if (value?.planId !== planId || !value.fileUuid) continue;
+    await adamrms()
+      .files.delete(value.fileUuid)
+      .catch((error) => {
+        // Already gone, so its link has stopped.
+        if (!(error instanceof AdamRMSError && error.code === "NOT_FOUND"))
+          throw error;
+      });
+    await adamrms()
+      .storage.app.delete(key)
+      .catch(() => undefined);
+  }
+  // Links made before a note said which copy they show: the ones this member can see.
+  if (adamrms().context.publicLinks)
+    for (const link of await planLinks(planId)) await revokeLink(link);
 }

@@ -47,7 +47,7 @@ import { newPlan } from "./model";
 import { Editor } from "./canvas/Editor";
 import { planFromVenuePlan } from "./adamrms";
 import { LIST_TIPS, Tip } from "./help";
-import { planLinks, revokeLink, type PlanLink } from "./share/links";
+import { stopPlanLinks } from "./share/links";
 
 /**
  * The record's plans: a project's, or on a location the venue's own, such as its house rig. This
@@ -126,11 +126,8 @@ export default function App() {
     loaded: LoadedPlan;
     name: string;
   } | null>(null);
-  /** The plan the member is asked about deleting, with its public links, which stop with it. */
-  const [deleting, setDeleting] = useState<{
-    loaded: LoadedPlan;
-    links: PlanLink[];
-  } | null>(null);
+  /** The plan the member is asked about deleting. */
+  const [deleting, setDeleting] = useState<LoadedPlan | null>(null);
   const [working, setWorking] = useState(false);
 
   /** Runs a change to one plan, and reads the list again if someone else changed the plan first. */
@@ -178,25 +175,12 @@ export default function App() {
       setPlans((all) => [...(all ?? []), copy]);
     });
 
-  /** Finds the plan's public links, then asks before deleting it. */
-  const askToDelete = (loaded: LoadedPlan) =>
-    change("Couldn't check the plan's public links.", async () => {
-      const { publicLinks, storage } = adamrms().context;
-      const links =
-        publicLinks && storage.app !== "none"
-          ? (await planLinks(loaded.plan.id)).filter(
-              (link) => link.state !== "REVOKED",
-            )
-          : [];
-      setDeleting({ loaded, links });
-    });
-
   const remove = async () => {
     if (!deleting) return;
-    const { loaded, links } = deleting;
+    const loaded = deleting;
     await change("Couldn't delete the plan.", async () => {
-      // Links first: if one can't be revoked the plan stays, so it can still be revoked from Share.
-      for (const link of links) await revokeLink(link);
+      // Links first: if one can't be stopped the plan stays, so it can still be revoked from Share.
+      await stopPlanLinks(loaded.plan.id);
       await deletePlan(
         loaded,
         // A plan that can't be opened may draw the same pictures, so they're kept.
@@ -428,7 +412,7 @@ export default function App() {
                           <Menu.Item
                             color="red"
                             leftSection={<IconTrash size={16} />}
-                            onClick={() => void askToDelete(loaded)}
+                            onClick={() => setDeleting(loaded)}
                           >
                             Delete plan
                           </Menu.Item>
@@ -485,7 +469,7 @@ export default function App() {
       <Modal
         opened={!!deleting}
         onClose={() => setDeleting(null)}
-        title={`Delete "${deleting?.loaded.plan.name ?? ""}"?`}
+        title={`Delete "${deleting?.plan.name ?? ""}"?`}
         centered
       >
         <Stack gap="sm">
@@ -493,13 +477,10 @@ export default function App() {
             The plan moves to the trash in Files, where it can be restored for
             30 days. Pictures that only this plan uses go with it.
           </Text>
-          {!!deleting?.links.length && (
-            <Text size="sm">
-              {deleting.links.length === 1
-                ? "Its public link stops working at once, and stays off if the plan is restored."
-                : `Its ${deleting.links.length} public links stop working at once, and stay off if the plan is restored.`}
-            </Text>
-          )}
+          <Text size="sm">
+            Any public links to it stop working at once, and stay off if the
+            plan is restored.
+          </Text>
           <Text size="sm" c="dimmed">
             Anyone who has the plan open is told when they next change it, and
             can save what they have as a new plan.
