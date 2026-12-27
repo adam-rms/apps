@@ -1,7 +1,7 @@
 // Generic symbols: one for each family and size of lantern, for any make. Their sizes are typical
 // for the class, not any one product's, and they carry no data: a plan's fixture type fills that in.
 import type { SymbolSpec } from "./draw";
-import type { LibraryFixture, SymbolCategory } from "./types";
+import type { LibraryEntry, SymbolCategory } from "./types";
 
 const g = (
   key: string,
@@ -9,7 +9,7 @@ const g = (
   shortName: string,
   category: SymbolCategory,
   draw: SymbolSpec,
-): LibraryFixture => ({
+): LibraryEntry => ({
   key: `generic-${key}`,
   name,
   shortName,
@@ -19,7 +19,7 @@ const g = (
   sizeFrom: "nominal",
 });
 
-export const GENERIC: LibraryFixture[] = [
+export const GENERIC: LibraryEntry[] = [
   // Profiles
   g("profile-650", "Profile, 500 to 650 W", "Prof 650", "profile", {
     family: "profile",
