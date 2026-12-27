@@ -10,10 +10,16 @@ const S4_WEIGHTS =
 const S4_JR =
   "https://im.static-thomann.de/pics/atg/atgdata/document/specs/7062l1001gb_s4_ce_jr_jr_zoom_vc.pdf";
 
-/** A fixed-beam Source Four. Only its weight and field angle are sourced so far. */
+const ETC_CAD = {
+  url: "https://www.etcconnect.com/",
+  gives: "overall size, measured from the maker's CAD drawing of its fixtures",
+};
+
+/** A fixed-beam Source Four, at the overall size the maker draws it. */
 const s4 = (
   degrees: number,
   weightKg: number,
+  length: number,
   lensWidth?: number,
 ): LibraryEntry => ({
   key: `etc-source-four-${degrees}`,
@@ -21,16 +27,11 @@ const s4 = (
   shortName: `S4 ${degrees}`,
   manufacturer: "ETC",
   category: "profile",
-  draw: {
-    family: "profile",
-    length: lensWidth ? 760 : 640,
-    width: 260,
-    lensWidth,
-  },
-  sizeFrom: "nominal",
+  draw: { family: "profile", length, width: 262, lensWidth },
+  sizeFrom: "diagram",
   weightKg,
   fieldAngle: degrees,
-  sources: [{ url: S4_WEIGHTS, gives: "weight" }],
+  sources: [{ url: S4_WEIGHTS, gives: "weight" }, ETC_CAD],
 });
 
 const HEAD_NOTE =
@@ -38,26 +39,26 @@ const HEAD_NOTE =
 
 export const BRANDED: LibraryEntry[] = [
   // --- ETC ---
-  s4(5, 8.7, 330),
-  s4(10, 6.8, 310),
-  s4(14, 8.8, 280),
-  s4(19, 6.3),
-  s4(26, 6.3),
-  s4(36, 6.3),
-  s4(50, 6.3),
-  s4(70, 7.9),
-  s4(90, 8),
+  s4(5, 8.7, 871, 338),
+  s4(10, 6.8, 674),
+  s4(14, 8.8, 609),
+  s4(19, 6.3, 586),
+  s4(26, 6.3, 586),
+  s4(36, 6.3, 586),
+  s4(50, 6.3, 586),
+  s4(70, 7.9, 504),
+  s4(90, 8, 479),
   {
     key: "etc-source-four-zoom-15-30",
     name: "ETC Source Four Zoom 15-30°",
     shortName: "S4 Z 15-30",
     manufacturer: "ETC",
     category: "profile",
-    draw: { family: "profile", length: 760, width: 280, zoom: true },
-    sizeFrom: "nominal",
+    draw: { family: "profile", length: 742, width: 262, zoom: true },
+    sizeFrom: "diagram",
     weightKg: 9.5,
     zoom: [15, 30],
-    sources: [{ url: S4_WEIGHTS, gives: "weight" }],
+    sources: [{ url: S4_WEIGHTS, gives: "weight" }, ETC_CAD],
   },
   {
     key: "etc-source-four-zoom-25-50",
@@ -65,8 +66,8 @@ export const BRANDED: LibraryEntry[] = [
     shortName: "S4 Z 25-50",
     manufacturer: "ETC",
     category: "profile",
-    draw: { family: "profile", length: 640, width: 280, zoom: true },
-    sizeFrom: "nominal",
+    draw: { family: "profile", length: 554, width: 262, zoom: true },
+    sizeFrom: "diagram",
     weightKg: 7.6,
     wattage: 750,
     zoom: [25, 50],
@@ -76,6 +77,7 @@ export const BRANDED: LibraryEntry[] = [
         url: "https://images.static-thomann.de/pics//atg/atgdata/document/specs/174444_42550.pdf",
         gives: "maximum lamp wattage, zoom range",
       },
+      ETC_CAD,
     ],
   },
   {
@@ -84,7 +86,7 @@ export const BRANDED: LibraryEntry[] = [
     shortName: "S4 jr",
     manufacturer: "ETC",
     category: "profile",
-    draw: { family: "profile", length: 488, width: 244 },
+    draw: { family: "profile", length: 493, width: 220 },
     sizeFrom: "diagram",
     weightKg: 4.5,
     wattage: 575,
@@ -92,6 +94,7 @@ export const BRANDED: LibraryEntry[] = [
     frameSize: "159 x 159 mm",
     sources: [
       { url: S4_JR, gives: "dimension drawing, weight, lamp, colour frame" },
+      ETC_CAD,
     ],
     note: "Takes 26°, 36° and 50° lens tubes.",
   },
@@ -101,8 +104,8 @@ export const BRANDED: LibraryEntry[] = [
     shortName: "S4 jr Z",
     manufacturer: "ETC",
     category: "profile",
-    draw: { family: "profile", length: 520, width: 244, zoom: true },
-    sizeFrom: "nominal",
+    draw: { family: "profile", length: 493, width: 220, zoom: true },
+    sizeFrom: "diagram",
     weightKg: 4.5,
     wattage: 575,
     lamp: "HPL 575",
@@ -111,6 +114,7 @@ export const BRANDED: LibraryEntry[] = [
     sources: [
       { url: S4_JR, gives: "lamp, zoom range, colour frame" },
       { url: S4_WEIGHTS, gives: "weight" },
+      ETC_CAD,
     ],
   },
   {
@@ -139,10 +143,10 @@ export const BRANDED: LibraryEntry[] = [
     shortName: "PARNel",
     manufacturer: "ETC",
     category: "par",
-    draw: { family: "par", length: 280, width: 250, fins: true },
-    sizeFrom: "nominal",
+    draw: { family: "par", length: 276, width: 216, fins: true },
+    sizeFrom: "diagram",
     weightKg: 3.6,
-    sources: [{ url: S4_WEIGHTS, gives: "weight" }],
+    sources: [{ url: S4_WEIGHTS, gives: "weight" }, ETC_CAD],
   },
   {
     key: "etc-colorsource-par",
@@ -408,15 +412,18 @@ export const BRANDED: LibraryEntry[] = [
     shortName: "614SX",
     manufacturer: "Robert Juliat",
     category: "profile",
-    draw: { family: "profile", length: 700, width: 300, zoom: true },
-    sizeFrom: "nominal",
+    draw: { family: "profile", length: 695, width: 330, zoom: true },
+    sizeFrom: "published",
+    weightKg: 13,
+    wattage: 1200,
     lamp: "GX9.5, 1000 or 1200 W",
     frameSize: "180 x 180 mm",
     zoom: [16, 35],
     sources: [
       {
-        url: "https://www.la-bs.com/Objets/613SX-A_dt.pdf",
-        gives: "lamp, zoom range, colour frame",
+        url: "https://www.robertjuliat.com/",
+        gives:
+          "the maker's 614SX datasheet, DSEN049: dimensions, weight, lamp, zoom range, colour frame",
       },
     ],
   },
