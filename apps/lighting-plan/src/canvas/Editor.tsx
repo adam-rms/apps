@@ -84,6 +84,7 @@ import { Inspector } from "./Inspector";
 import { distance } from "./geometry";
 import { sheet, type Layout } from "./layout";
 import { FIT_PAPER, planPdf, download } from "./pdf";
+import { pdfPagePicture } from "./pdfPicture";
 
 const TOOLS: {
   tool: Tool;
@@ -528,9 +529,15 @@ export function Editor({
   const addBackdrop = async (picture: File | null) => {
     if (!picture) return;
     try {
-      const address = await dataAddress(picture);
+      // A PDF's first page is drawn as a picture, and that picture is what's kept.
+      const pdf = picture.type === "application/pdf";
+      const address = pdf
+        ? (await pdfPagePicture(await picture.arrayBuffer())).address
+        : await dataAddress(picture);
       const size = await pictureSize(address);
-      const type = picture.type.replace("image/", "").replace("jpeg", "jpg");
+      const type = pdf
+        ? "png"
+        : picture.type.replace("image/", "").replace("jpeg", "jpg");
       const fileUuid = await savePicture(
         picture.name.replace(/\.[^.]+$/, ""),
         type,
@@ -697,7 +704,7 @@ export function Editor({
         </ActionIcon.Group>
         {!readOnly && (
           <FileButton
-            accept="image/png,image/jpeg,image/webp"
+            accept="image/png,image/jpeg,image/webp,application/pdf"
             onChange={addBackdrop}
           >
             {(props) => (
