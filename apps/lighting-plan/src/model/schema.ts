@@ -210,6 +210,11 @@ export const fixtureSchema = z.object({
     .array(z.enum(FIXTURE_FIELDS))
     .max(FIXTURE_FIELDS.length)
     .default([]),
+  /**
+   * True for a fixture that's part of the venue's own rig, such as one copied from its house
+   * rig: it's already there, so it isn't equipment the project has to bring.
+   */
+  venueOwned: z.boolean().default(false),
   /** A label moved by hand on this fixture alone, in place of its type's offset for that field. */
   labelOffsets: z
     .partialRecord(z.enum(FIXTURE_FIELDS), pointSchema)

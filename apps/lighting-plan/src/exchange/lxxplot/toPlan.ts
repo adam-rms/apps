@@ -329,6 +329,7 @@ export function toPlan(
       schematic: null,
       focus: null,
       inUse: true,
+      venueOwned: false,
       // White is the file's own default, so only another colour is colour-coding.
       fill:
         item.style.fill && cssColour(item.style.fillColour) !== "#ffffff"

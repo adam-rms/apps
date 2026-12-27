@@ -89,6 +89,7 @@ function rigged(): PlanDocument {
     inUse: true,
     fill: "#ffd24d",
     hiddenLabels: ["purpose"],
+    venueOwned: false,
     labelOffsets: { channel: { x: 200, y: 900 } },
     groupId: null,
     accessories: ["Iris"],
