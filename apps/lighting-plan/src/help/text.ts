@@ -111,7 +111,7 @@ export const BUTTON_TIPS = {
   fit: { label: "Fit the sheet", help: "Shows the whole plan." },
   saveState: {
     label: "The plan saves itself",
-    help: "A moment after each change. If it says Not saved, someone else changed the plan while you had it open: go back to the list and open it again.",
+    help: "A moment after each change. If someone else changes the plan while you have it open, you're asked whether to keep your plan or load theirs.",
   },
   sheet: {
     label: "Sheet",
@@ -408,7 +408,7 @@ export const GUIDE: GuideSection[] = [
       "It can also change a plan: hang fixtures along a bar, number channels, patch addresses, set colours, or draft a whole rig from a description. It asks before it changes anything, and it can only do what you're allowed to do yourself.",
       "It draws with the symbol library and the fixture types already on the plan. To use one of your own symbols, place it on the plan once first.",
       "An AI tool connected to AdamRMS, such as Claude, can do the same, and can also look at a picture of the plan to check its work.",
-      "If the plan is open here while it's changed, go back to the list and open it again to see the changes.",
+      "If the plan is open here while it's changed, your next change brings up a message. Choose **Load their plan** to see what was changed.",
     ],
   },
   {
@@ -416,10 +416,21 @@ export const GUIDE: GuideSection[] = [
     title: "Saving, undo and printing",
     body: [
       "The plan saves itself a moment after each change. The toolbar says **Saved** when it's safe.",
-      "If someone else changes the same plan while you have it open, it says **Not saved** and your later changes aren't kept. Go back to the list and open the plan again.",
+      "If someone else, or AdamRMS AI, saves the same plan while you have it open, a message asks which plan to carry on with. **Keep my plan** replaces what they saved with yours. **Load their plan** shows theirs, and **Undo** then brings yours back if you change your mind.",
       "**Undo** (`Ctrl` `Z`) steps back through your changes since you opened the plan.",
       "**Export PDF** downloads the plan at the sheet's paper size and scale, with its title block and key. Layers set to be left off the printed plan aren't included.",
       "**No large printer?** The arrow beside **Export PDF** has two other ways to print. **Export across A4 pages**, or A3, keeps the plan at its true scale and splits it over as many pages as it needs. Each page overlaps the next by 10 mm, has corner marks to trim by, and says its row and column, so they tape together into the full sheet. **Export fitted to A4**, or A3, shrinks the whole plan onto one page, which isn't at scale but is handy to carry.",
+    ],
+  },
+  {
+    id: "share",
+    title: "Sharing a plan",
+    body: [
+      "**Share** makes a public link to the plan for people without an AdamRMS account, such as a venue or a touring crew. Anyone who has the link can look round the plan and download it as a PDF. They can't change it, and they see nothing else in AdamRMS.",
+      "Give the link a name that says who it's for, choose when it expires if it should, and choose whether to include the paperwork. The link's address is shown once, when you create it, so copy it then.",
+      "A link shows the plan as it was when you made the link. Later changes don't show until you choose **Update link**. The address stays the same.",
+      "**Revoke link** stops it working at once for everyone who has it.",
+      "The **Share** button only appears if you're allowed to create public links.",
     ],
   },
   {
