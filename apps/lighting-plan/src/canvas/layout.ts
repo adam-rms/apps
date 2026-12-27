@@ -75,6 +75,8 @@ export function shapePoints(shape: Shape): Point[] {
         { x: -w, y: h },
       ].map((corner) => add(shape.at, rotate(corner, shape.rotation)));
     }
+    case "dimension":
+      return [shape.from, shape.to];
     case "path":
       return [];
   }

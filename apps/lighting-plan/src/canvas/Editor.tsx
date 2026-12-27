@@ -35,10 +35,12 @@ import {
   IconMaximize,
   IconPackages,
   IconPhoto,
+  IconPlus,
   IconPointer,
   IconRectangle,
   IconSettings,
   IconLayoutSidebarRight,
+  IconRulerMeasure,
   IconTable,
   IconTypography,
   IconZoomIn,
@@ -83,7 +85,7 @@ import { commit, redo, startHistory, undo, type History } from "./history";
 import { Inspector } from "./Inspector";
 import { distance } from "./geometry";
 import { sheet, type Layout } from "./layout";
-import { FIT_PAPER, planPdf, download } from "./pdf";
+import { FIT_PAPER, allSheets, planPdf, download } from "./pdf";
 import { pdfPagePicture } from "./pdfPicture";
 
 const TOOLS: {
@@ -105,6 +107,12 @@ const TOOLS: {
   { tool: "rectangle", label: "Draw rectangle", key: "R", icon: IconRectangle },
   { tool: "ellipse", label: "Draw ellipse", key: "E", icon: IconCircle },
   { tool: "note", label: "Add note", key: "T", icon: IconTypography },
+  {
+    tool: "dimension",
+    label: "Add dimension",
+    key: "D",
+    icon: IconRulerMeasure,
+  },
 ];
 
 /** Sheets by their short and long sides, in millimetres. */
@@ -158,7 +166,21 @@ export function Editor({
   const [history, setHistory] = useState<History<PlanDocument>>(() =>
     startHistory(loaded.plan),
   );
-  const plan = history.present;
+  const stored = history.present;
+  /** The further sheet being worked on, or null for the first. */
+  const [sheetId, setSheetId] = useState<string | null>(null);
+  const sheetIndex = stored.sheets.findIndex((s) => s.id === sheetId);
+  // Everything below sees the plan with the sheet in hand as its page, so a further sheet is
+  // drawn, set up and printed just as the first is. `change` puts its page back where it lives.
+  const plan = useMemo(
+    () =>
+      sheetIndex < 0
+        ? stored
+        : { ...stored, page: stored.sheets[sheetIndex].page },
+    [stored, sheetIndex],
+  );
+  const sheetRef = useRef(sheetId);
+  sheetRef.current = sheetId;
   const [selection, setSelection] = useState<string[]>([]);
   const [tool, setTool] = useState<Tool>("select");
   const [layout, setLayout] = useState<Layout>(loaded.plan.page.layout);
@@ -198,17 +220,54 @@ export function Editor({
   const zoom = useRef<((factor: number) => void) | null>(null);
   const clip = useRef<Clip | null>(null);
 
-  const change = useCallback(
+  const changeStored = useCallback(
     (next: PlanDocument) => setHistory((h) => commit(h, next)),
     [],
   );
+  const change = useCallback(
+    (next: PlanDocument) =>
+      setHistory((h) => {
+        const id = sheetRef.current;
+        const first = h.present.page;
+        return commit(
+          h,
+          h.present.sheets.some((sheet) => sheet.id === id)
+            ? {
+                ...next,
+                page: first,
+                sheets: next.sheets.map((sheet) =>
+                  sheet.id === id ? { ...sheet, page: next.page } : sheet,
+                ),
+              }
+            : next,
+        );
+      }),
+    [],
+  );
+  const showSheet = (id: string | null) => {
+    const page =
+      stored.sheets.find((sheet) => sheet.id === id)?.page ?? stored.page;
+    setSheetId(id);
+    setLayout(page.layout);
+    setFitKey((n) => n + 1);
+  };
+  const addSheet = () => {
+    const sheet = {
+      id: uid(),
+      name: `Sheet ${stored.sheets.length + 2}`,
+      page: plan.page,
+    };
+    changeStored({ ...stored, sheets: [...stored.sheets, sheet] });
+    setSheetId(sheet.id);
+  };
+  const sheetCount = stored.sheets.length + 1;
 
   // --- Saving ---
 
   const file = useRef<PlanFile>(loaded.file);
   const saved = useRef<PlanDocument>(loaded.plan);
-  const latest = useRef(plan);
-  latest.current = plan;
+  const latest = useRef(stored);
+  latest.current = stored;
   const saving = useRef(false);
   const stopped = useRef(false);
 
@@ -646,11 +705,17 @@ export function Editor({
   const setInfo = (field: keyof PlanDocument["info"], value: string) =>
     change({ ...plan, info: { ...info, [field]: value } });
 
-  const exportPdf = async (fitTo?: keyof typeof FIT_PAPER) => {
+  const sheetNumber =
+    sheetCount > 1 ? `${sheetIndex + 2} of ${sheetCount}` : undefined;
+  const exportPdf = async (fitTo?: keyof typeof FIT_PAPER, every = false) => {
     setExporting(true);
     try {
       download(
-        await planPdf(plan, layout, images, fitTo),
+        await planPdf(
+          every ? allSheets(stored) : [{ plan, layout, number: sheetNumber }],
+          images,
+          fitTo,
+        ),
         `${plan.name}${fitTo ? ` ${fitTo}` : ""}.pdf`,
         "application/pdf",
       );
@@ -864,6 +929,39 @@ export function Editor({
             </Popover.Target>
             <Popover.Dropdown>
               <Stack gap="xs" w={280}>
+                {sheetIndex >= 0 && (
+                  <Group gap="xs" align="flex-end" wrap="nowrap">
+                    <TextInput
+                      label="Sheet name"
+                      style={{ flex: 1 }}
+                      value={stored.sheets[sheetIndex].name}
+                      onChange={(e) => {
+                        const name = e.currentTarget.value;
+                        changeStored({
+                          ...stored,
+                          sheets: stored.sheets.map((sheet, i) =>
+                            i === sheetIndex ? { ...sheet, name } : sheet,
+                          ),
+                        });
+                      }}
+                    />
+                    <Button
+                      variant="default"
+                      color="red"
+                      onClick={() => {
+                        changeStored({
+                          ...stored,
+                          sheets: stored.sheets.filter(
+                            (_, i) => i !== sheetIndex,
+                          ),
+                        });
+                        showSheet(null);
+                      }}
+                    >
+                      Delete sheet
+                    </Button>
+                  </Group>
+                )}
                 <Group grow>
                   <Select
                     label="Paper"
@@ -1101,6 +1199,11 @@ export function Editor({
               </Button>
             </Menu.Target>
             <Menu.Dropdown>
+              {sheetCount > 1 && (
+                <Menu.Item onClick={() => exportPdf(undefined, true)}>
+                  Export all {sheetCount} sheets
+                </Menu.Item>
+              )}
               <Menu.Label>Not at scale, for a desk printer</Menu.Label>
               <Menu.Item onClick={() => exportPdf("A4")}>
                 Export fitted to A4
@@ -1126,6 +1229,43 @@ export function Editor({
       </Group>
       <Box style={{ display: "flex", flex: 1, minHeight: 0 }}>
         <Box style={{ position: "relative", flex: 1, minWidth: 0 }}>
+          {(sheetCount > 1 || !readOnly) && (
+            <Group
+              gap={4}
+              style={{ position: "absolute", left: 8, bottom: 8, zIndex: 2 }}
+            >
+              {[null, ...stored.sheets.map((sheet) => sheet.id)].map(
+                (id, index) => (
+                  <Button
+                    key={id ?? "first"}
+                    size="compact-xs"
+                    variant={
+                      id === (sheetIndex < 0 ? null : sheetId)
+                        ? "filled"
+                        : "default"
+                    }
+                    onClick={() => showSheet(id)}
+                  >
+                    {index === 0
+                      ? sheetCount > 1
+                        ? "Sheet 1"
+                        : "1 sheet"
+                      : stored.sheets[index - 1].name || `Sheet ${index + 1}`}
+                  </Button>
+                ),
+              )}
+              {!readOnly && stored.sheets.length < 20 && (
+                <Button
+                  size="compact-xs"
+                  variant="default"
+                  leftSection={<IconPlus size={12} />}
+                  onClick={addSheet}
+                >
+                  New sheet
+                </Button>
+              )}
+            </Group>
+          )}
           <Canvas
             plan={plan}
             layout={layout}
@@ -1150,6 +1290,7 @@ export function Editor({
             readOnly={readOnly}
             faults={faults}
             fitKey={fitKey}
+            sheetNumber={sheetNumber}
             revealKey={revealKey}
             zoomRef={zoom}
           />

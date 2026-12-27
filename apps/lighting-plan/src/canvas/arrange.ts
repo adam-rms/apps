@@ -1,6 +1,12 @@
 // Arranging what's selected: grouping, order, mirroring, lining up and spacing out. Like edit.ts,
 // each takes a plan and returns a new one.
-import { uid, type Note, type PlanDocument, type Point } from "../model";
+import {
+  uid,
+  type Note,
+  type PlanDocument,
+  type Point,
+  type Shape,
+} from "../model";
 import { moveItems, nearestPosition } from "./edit";
 import { boxOf, type Box } from "./geometry";
 import {
@@ -224,6 +230,12 @@ export function mirrorItems(
       if (shape.kind === "polyline")
         return { ...shape, points: shape.points.map(flip) };
       if (shape.kind === "path") return shape;
+      if (shape.kind === "dimension")
+        return {
+          ...shape,
+          from: shape.fromRef ? shape.from : flip(shape.from),
+          to: shape.toRef ? shape.to : flip(shape.to),
+        };
       return {
         ...shape,
         at: flip(shape.at),
@@ -241,4 +253,65 @@ export function mirrorItems(
         : note,
     ),
   };
+}
+
+/**
+ * Where a dimension's two ends are now: on the things they're fixed to, where those are still
+ * on the plan, or where they were left.
+ */
+export function dimensionEnds(
+  plan: PlanDocument,
+  shape: Extract<Shape, { kind: "dimension" }>,
+  layout: Layout,
+): { from: Point; to: Point } {
+  const end = (ref: typeof shape.fromRef, fallback: Point) =>
+    (ref && itemPoints(plan, ref.id, layout)[ref.point]) || fallback;
+  return {
+    from: end(shape.fromRef, shape.from),
+    to: end(shape.toRef, shape.to),
+  };
+}
+
+/** The dimensions on a plan with their ends where they are now. */
+export function withDimensionEnds(
+  plan: PlanDocument,
+  layout: Layout,
+): PlanDocument["shapes"] {
+  if (!plan.shapes.some((shape) => shape.kind === "dimension"))
+    return plan.shapes;
+  return plan.shapes.map((shape) =>
+    shape.kind === "dimension"
+      ? { ...shape, ...dimensionEnds(plan, shape, layout) }
+      : shape,
+  );
+}
+
+/**
+ * The point of some fixture, position or shape within `tolerance` of `point`, for fixing a
+ * dimension's end to. Dimensions themselves aren't offered, nor is `not`.
+ */
+export function anchorNear(
+  plan: PlanDocument,
+  point: Point,
+  layout: Layout,
+  tolerance: number,
+  not?: string,
+): { ref: { id: string; point: number }; at: Point } | null {
+  let best: { ref: { id: string; point: number }; at: Point } | null = null;
+  let gap = tolerance;
+  const offer = (id: string) => {
+    if (id === not) return;
+    itemPoints(plan, id, layout).forEach((at, index) => {
+      const far = Math.hypot(at.x - point.x, at.y - point.y);
+      if (far <= gap) {
+        gap = far;
+        best = { ref: { id, point: index }, at };
+      }
+    });
+  };
+  for (const fixture of plan.fixtures) offer(fixture.id);
+  for (const position of plan.positions) offer(position.id);
+  for (const shape of plan.shapes)
+    if (shape.kind !== "dimension") offer(shape.id);
+  return best;
 }

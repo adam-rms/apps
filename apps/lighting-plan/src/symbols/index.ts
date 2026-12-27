@@ -78,6 +78,7 @@ export function fixtureTypeFromLibrary(
             bold: false,
           },
         ],
+    cells: 1,
     assetTypeUuid: null,
   };
 }

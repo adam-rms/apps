@@ -7,6 +7,7 @@
 // sheet's scale to get millimetres in the plan.
 //
 // Only attributes style the drawing, never CSS: the PDF is made from the attributes alone.
+import { labelText } from "./cells";
 import { memo, useMemo, type ReactNode } from "react";
 import type {
   Backdrop,
@@ -24,7 +25,8 @@ import type {
 import { add, angleOf, distance, rotate } from "./geometry";
 import { gelColour, isDark } from "./gels";
 import { placeOf } from "./labels";
-import { positionNameText, type Units } from "./units";
+import { withDimensionEnds } from "./arrange";
+import { formatLength, positionNameText, type Units } from "./units";
 import {
   fixturePlace,
   positionPath,
@@ -130,6 +132,37 @@ function bracing(path: Point[], width: number, zigzag: boolean): string {
       if (zigzag && bay < bays)
         d += `L${across((length * (bay + 1)) / bays, -width / 2)}`;
     }
+  }
+  return d;
+}
+
+/**
+ * Marks across a position every `every` millimetres, counted from where it crosses the centre
+ * line if it does, or from its start.
+ */
+function ruler(path: Point[], every: number, reach: number): string {
+  const first = path[0];
+  const last = path[path.length - 1];
+  const length = distance(first, last);
+  const angle = angleOf(first, last);
+  // How far along the centre line is, for a position that runs across the stage.
+  const zero =
+    Math.abs(last.x - first.x) > 1
+      ? ((0 - first.x) / (last.x - first.x)) * length
+      : 0;
+  let d = "";
+  const from = Math.ceil(-zero / every);
+  for (
+    let n = from;
+    zero + n * every <= length + 0.01 && n - from < 2000;
+    n++
+  ) {
+    const along = zero + n * every;
+    // Every fifth mark is longer.
+    const half = n % 5 === 0 ? reach * 1.6 : reach;
+    const a = add(first, rotate({ x: along, y: -half }, angle));
+    const b = add(first, rotate({ x: along, y: half }, angle));
+    d += `M${a.x} ${a.y}L${b.x} ${b.y}`;
   }
   return d;
 }
@@ -250,6 +283,14 @@ const PositionView = memo(function PositionView({
           strokeLinejoin="round"
         />
       )}
+      {position.rulerEveryMm && path.length > 1 && (
+        <path
+          d={ruler(path, position.rulerEveryMm, width / 2 + 1.5 * look.scale)}
+          fill="none"
+          stroke={colour}
+          strokeWidth={thin}
+        />
+      )}
       {look.hitMm !== undefined && path.length > 1 && (
         <polyline
           points={points(path)}
@@ -266,16 +307,7 @@ const PositionView = memo(function PositionView({
 
 // --- Fixtures ---
 
-/** What a label shows for a fixture. */
-export function labelText(fixture: Fixture, field: LabelSlot["field"]): string {
-  if (field === "address") {
-    if (fixture.address === null) return "";
-    return fixture.universe === null
-      ? String(fixture.address)
-      : `${fixture.universe}/${fixture.address}`;
-  }
-  return fixture[field];
-}
+export { labelText };
 
 function LabelFrame({
   frame,
@@ -445,6 +477,15 @@ function arrowHead(tip: Point, from: Point, size: number) {
   ]);
 }
 
+/** The two ends of a dimension's own line, which sits `offsetMm` to the left of from-to. */
+export function dimensionLine(shape: Extract<Shape, { kind: "dimension" }>) {
+  const off = rotate(
+    { x: 0, y: shape.offsetMm },
+    angleOf(shape.from, shape.to),
+  );
+  return { a: add(shape.from, off), b: add(shape.to, off) };
+}
+
 const ShapeView = memo(function ShapeView({
   shape,
   look,
@@ -498,6 +539,17 @@ const ShapeView = memo(function ShapeView({
         );
       case "path":
         return <path d={shape.d} {...extra} />;
+      case "dimension": {
+        const { a, b } = dimensionLine(shape);
+        // The line itself, and a short line out to it from each point measured.
+        return (
+          <path
+            d={`M${a.x} ${a.y}L${b.x} ${b.y}M${shape.from.x} ${shape.from.y}L${a.x} ${a.y}M${shape.to.x} ${shape.to.y}L${b.x} ${b.y}`}
+            {...extra}
+            fill="none"
+          />
+        );
+      }
     }
   };
   const heads: ReactNode[] = [];
@@ -518,9 +570,34 @@ const ShapeView = memo(function ShapeView({
         />,
       );
   }
+  let length: ReactNode = null;
+  if (shape.kind === "dimension") {
+    const { a, b } = dimensionLine(shape);
+    const size = shape.sizePaperMm * look.scale;
+    const head = { fill: style.stroke, stroke: "none" };
+    heads.push(
+      <polygon key="s" points={arrowHead(a, b, size)} {...head} />,
+      <polygon key="e" points={arrowHead(b, a, size)} {...head} />,
+    );
+    // Written above the line, reading left to right or bottom to top.
+    let angle = angleOf(a, b);
+    if (angle > 90 || angle <= -90) angle += 180;
+    const up = rotate({ x: 0, y: size * 0.8 }, angle);
+    length = (
+      <PlanText
+        at={add({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, up)}
+        rotation={angle}
+        size={size}
+        colour={style.stroke}
+      >
+        {formatLength(Math.round(distance(shape.from, shape.to)), look.units)}
+      </PlanText>
+    );
+  }
   return (
     <g data-id={shape.id}>
       {draw(style)}
+      {length}
       {hit && draw(hit)}
       {heads}
     </g>
@@ -635,6 +712,7 @@ export function PlanDrawing({
 }: PlanDrawingProps) {
   const scale = sheet(plan, layout).scale;
   // Kept the same object between draws, so what hasn't changed isn't drawn again.
+  const shapes = useMemo(() => withDimensionEnds(plan, layout), [plan, layout]);
   const units = plan.page.units;
   const { colourFill } = plan.page;
   const look = useMemo<Look>(
@@ -663,7 +741,7 @@ export function PlanDrawing({
               selected={selection.has(backdrop.id)}
             />
           ))}
-        {on(plan.shapes)
+        {on(shapes)
           .filter((shape) => shownIn(shape, layout))
           .map((shape) => (
             <ShapeView

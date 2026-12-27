@@ -41,7 +41,10 @@ export function Sheet({
   layout,
   symbolPrefix,
   images = {},
+  number,
 }: {
+  /** Which sheet of the plan this is, such as "2 of 3". Left off a plan with one sheet. */
+  number?: string;
   /** Pictures by file UUID, as `data:` addresses, for the title block's logo. */
   images?: Readonly<Record<string, string>>;
   plan: PlanDocument;
@@ -71,6 +74,7 @@ export function Sheet({
     { label: "Date", value: info.date },
     { label: "Revision", value: info.revision },
     { label: "Scale", value: scaleText(plan, layout) },
+    { label: "Sheet", value: number ?? "" },
   ].filter((row) => row.value);
   const logo = page.titleBlock.logoFileUuid
     ? images[page.titleBlock.logoFileUuid]
