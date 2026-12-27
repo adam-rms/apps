@@ -1,6 +1,6 @@
 // Checks on a plan's numbering and patch: what would trip someone up at the fit-up.
 import type { PlanDocument } from "../model";
-import { footprint, planRows, universeOf, type Row } from "./rows";
+import { cellRows, footprint, planRows, universeOf, type Row } from "./rows";
 
 export interface Issue {
   kind:
@@ -27,12 +27,13 @@ export interface Issue {
   onPlan?: boolean;
 }
 
-const where = ({ fixture, position, type }: Row) =>
+const where = ({ fixture, position, type, cell }: Row) =>
   [
     position
       ? `${position.name}${fixture.unit ? ` unit ${fixture.unit}` : ""}`
       : "",
     type?.name ?? "",
+    cell === null ? "" : `cell ${cell}`,
   ]
     .filter(Boolean)
     .join(", ") || "A fixture";
@@ -50,12 +51,14 @@ export function checkPlan(plan: PlanDocument): Issue[] {
   const issues: Issue[] = [];
   const rows = planRows(plan);
   const used = rows.filter((row) => row.fixture.inUse);
-  const ids = (rows: Row[]) => rows.map((row) => row.fixture.id);
+  // Channels and addresses are checked for each cell of a fixture with several.
+  const cells = cellRows(plan).filter((row) => row.fixture.inUse);
+  const ids = (rows: Row[]) => [...new Set(rows.map((row) => row.fixture.id))];
 
   // Fixtures sharing a channel are often meant, such as a pair, so it's only a warning. It says
   // when their types differ, which rarely is.
   for (const [channel, sharing] of groupBy(
-    used.filter((row) => row.fixture.channel),
+    cells.filter((row) => row.fixture.channel),
     (row) => row.fixture.channel,
   )) {
     if (sharing.length < 2) continue;
@@ -63,13 +66,13 @@ export function checkPlan(plan: PlanDocument): Issue[] {
     issues.push({
       kind: "DUPLICATE_CHANNEL",
       level: "warning",
-      message: `Channel ${channel} is on ${sharing.length} fixtures${mixed ? " of different types" : ""}.`,
+      message: `Channel ${channel} is used ${sharing.length} times${mixed ? " of different types" : ""}.`,
       fixtureIds: ids(sharing),
     });
   }
 
   // Addresses. Fixtures that share a channel and start at the same address are one patch.
-  const addressed = used
+  const addressed = cells
     .filter((row) => row.fixture.address !== null)
     .map((row) => ({
       row,
@@ -103,7 +106,7 @@ export function checkPlan(plan: PlanDocument): Issue[] {
           kind: "ADDRESS_OVERLAP",
           level: "problem",
           message: `Addresses overlap in universe ${universe}: ${where(a.row)} (${a.first} to ${a.last}) and ${where(b.row)} (${b.first} to ${b.last}).`,
-          fixtureIds: [a.row.fixture.id, b.row.fixture.id],
+          fixtureIds: ids([a.row, b.row]),
         });
       }
   }
@@ -118,7 +121,7 @@ export function checkPlan(plan: PlanDocument): Issue[] {
       issues.push({
         kind,
         level,
-        message: message(lacking.length),
+        message: message(ids(lacking).length),
         fixtureIds: ids(lacking),
       });
   };
@@ -134,13 +137,13 @@ export function checkPlan(plan: PlanDocument): Issue[] {
   missing(
     "NO_CHANNEL",
     "warning",
-    used.filter((row) => !row.fixture.channel),
+    cells.filter((row) => !row.fixture.channel),
     (count) => `${fixtures(count)} no channel.`,
   );
   missing(
     "NO_ADDRESS",
     "warning",
-    used.filter((row) => row.fixture.address === null && !row.fixture.dimmer),
+    cells.filter((row) => row.fixture.address === null && !row.fixture.dimmer),
     (count) => `${fixtures(count)} no address or dimmer.`,
   );
   missing(
