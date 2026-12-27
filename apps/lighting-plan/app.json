@@ -1,0 +1,30 @@
+{
+  "key": "lighting-plan",
+  "name": "Lighting plan",
+  "description": "Draws a lighting plan on each project: the bars, the fixtures on them and the venue's set, to scale. Plans are saved with the project's files.",
+  "code": "src/handlers.js",
+  "pages": "dist",
+  "manifest": {
+    "permissions": [
+      "PROJECTS.VIEW",
+      "PROJECTS.UPDATE",
+      "ORGANISATION_FILES.VIEW",
+      "ORGANISATION_FILES.CREATE",
+      "ORGANISATION_FILES.UPDATE",
+      "ORGANISATION_FILES.DELETE"
+    ],
+    "functions": [],
+    "egress": [],
+    "pages": [
+      {
+        "name": "plan",
+        "title": "Lighting plan",
+        "record": "project",
+        "entry": "index.html",
+        "storage": {
+          "files": "read-write"
+        }
+      }
+    ]
+  }
+}
