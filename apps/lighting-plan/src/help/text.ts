@@ -246,6 +246,7 @@ export const GUIDE: GuideSection[] = [
         "Open **Paperwork** to number and patch them.",
       ],
       "The two dashed red lines are the centre line and the setting line. Everything is measured from where they cross: across is the distance towards stage left, and upstage is the distance away from the audience.",
+      "On a narrow page, such as a laptop, the toolbar's buttons show only their icons, and the zoom buttons move to the top right of the drawing. Hover over a button to see its name and what it does.",
     ],
   },
   {
@@ -270,7 +271,7 @@ export const GUIDE: GuideSection[] = [
       "Select a fixture and the position it hangs on stays tinted blue. A fixture with an orange dot is on no position. The dot is only on screen, never on the PDF.",
       "Hold `Alt` while you place or drag a fixture to put it exactly where the pointer is, on no position and off the grid.",
       "**Turning.** Select one fixture and drag its round handle. It turns in steps of 15°, or freely with `Alt` held. `[` and `]` turn whatever is selected by 15°, or by 1° with `Shift`.",
-      "Channel, address, colour, purpose and the rest are in **Details** for the selected fixtures, and in the table in **Paperwork**.",
+      "Channel, address, colour, purpose and the rest are in **Details** for the selected fixtures, and in the table in **Paperwork**. Where a fixture type has modes, **Mode** chooses one and says how many addresses the fixture takes.",
     ],
   },
   {
@@ -280,6 +281,7 @@ export const GUIDE: GuideSection[] = [
       "Some fixtures are several lights in one, such as a batten with four circuits. Each cell has its own channel, address and colour.",
       "Select one and find **Cells** in **Details**. Set how many cells every fixture of that type has. The usual channel, address and colour are its first cell, and a row appears for each of the others.",
       "**Number cells on from the first** fills in the rest, counting up from the first cell's channel and address.",
+      "The cells share the addresses of the fixture's mode equally. In a mode with fewer addresses than cells, every cell has the fixture's own address. With no mode, each cell takes one address. Changing the fixture's address or mode moves the later cells to match.",
       "In **Paperwork**, each cell has its own row in the channel hookup, the schedules, the patch and the colour cut list.",
     ],
   },
@@ -437,6 +439,7 @@ export const GUIDE: GuideSection[] = [
     id: "venue-plans",
     title: "The list of plans",
     body: [
+      "On the list of plans, the menu at the end of each row renames, duplicates or deletes a plan. A deleted plan moves to the trash in Files, where it can be restored for 30 days. Its public links stop working at once.",
       "A plan saved on a location belongs to the venue, such as its house rig. On a project at that location, **Start from** copies it as the project's own plan, so the bars and house fixtures are already there.",
       "**Import plan** on the list of plans opens a .lxxplot file as a new plan. Its positions, fixtures, shapes and pictures come across. If anything couldn't be brought in, a message says what.",
       "The menu at the end of each row on the list of plans has **Rename plan**, **Duplicate plan** and **Delete plan**. A duplicate is a separate plan from then on, so use one to try an idea without changing the original.",
