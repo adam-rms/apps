@@ -6,22 +6,7 @@ import { planTexts, textCorners, type PlanTextItem } from "../canvas/texts";
 import type { PlanDocument, Point } from "../model";
 import type { Issue } from "./checks";
 import { COLUMNS } from "./rows";
-
-/** Whether two boxes, each given by its four corners in order, overlap. */
-function overlap(a: Point[], b: Point[]): boolean {
-  for (const box of [a, b])
-    for (let i = 0; i < 2; i++) {
-      const axis = { x: box[i + 1].x - box[i].x, y: box[i + 1].y - box[i].y };
-      const span = (corners: Point[]) => {
-        const along = corners.map((p) => p.x * axis.x + p.y * axis.y);
-        return [Math.min(...along), Math.max(...along)];
-      };
-      const [aMin, aMax] = span(a);
-      const [bMin, bMax] = span(b);
-      if (aMax <= bMin || bMax <= aMin) return false;
-    }
-  return true;
-}
+import { boxesOverlap } from "./spacing";
 
 /** A box drawn in a little towards its middle, so texts that only touch aren't called overlapping. */
 function shrink(corners: Point[], by: number): Point[] {
@@ -112,7 +97,7 @@ export function checkReadability(plan: PlanDocument): Issue[] {
     for (let j = i + 1; j < boxes.length; j++) {
       const [a, b] = [boxes[i], boxes[j]];
       if (b.left >= a.right) break;
-      if (!overlap(a.corners, b.corners)) continue;
+      if (!boxesOverlap(a.corners, b.corners)) continue;
       issues.push({
         kind: "TEXT_OVERLAP",
         level: "warning",

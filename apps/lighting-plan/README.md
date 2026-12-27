@@ -43,6 +43,7 @@ A saved plan is `{ format: "adamrms-lighting-plan", version, plan }`. Raise `PLA
 - **The fixture table:** every fixture as a row to sort, search and change. Choosing a cell edits it, Tab moves along the row and Enter moves down. Several fixtures can have one field set at once, or a field numbered in sequence. Addresses step by each fixture's address count.
 - **Reports** (`reports.ts`): channel hookup, instrument schedule, address and dimmer schedule with free addresses, equipment list, circuit schedule, colour cut list, gobo and accessory list, position summary and patch, plus custom reports with chosen columns, sorting, grouping and totals. Each is built once as a table of text, which the screen, the CSV (`csv.ts`) and the PDF (`pdf.ts`) all draw from.
 - **Checks** (`checks.ts`): shared channels, overlapping addresses, a fixture running past address 512, fixtures with no channel, address, mode, unit or position, and a position over its safe working load.
+- **Spacing** (`spacing.ts`): fixtures on one position that overlap at their real size, allowing for how each is turned, or hang closer than the plan's smallest spacing. It judges where things really are, not the schematic layout.
 - **Readability** (`readability.ts`): on the layout that prints, text smaller than the plan's smallest size, text written over other text and text that runs off the sheet. It reads each text's place from `src/canvas/texts.ts`, which works out where the drawing writes every label, position name and note.
 - **Edits are functions** (`edits.ts`): each takes a plan and returns a new one. `<Paperwork>` hands the changed plan to `onChange` with a few words on what changed, so whatever holds the open plan keeps it as one undo step, and it shares the selected fixtures' ids with the drawing.
 
@@ -57,3 +58,29 @@ npx vitest run apps/lighting-plan
 ```
 
 The dev server shows the page on its own, but it only connects to AdamRMS when it's shown as an App page.
+
+## Your own symbols
+
+An organisation can add symbols of its own beside the library (`src/ownSymbols`). A member
+imports one from an SVG file, or draws one on a plan with the line, rectangle and ellipse tools,
+selects it and chooses **Save as symbol**. Each has a name, other names to search by, a real
+width, a hanging point and, if wanted, an asset type. They show in the fixture picker under
+"Your symbols".
+
+- **Where they're kept.** In the App's own values (`storage.app`), one value for each symbol,
+  under `symbol:<id>`. Every member of the organisation shares them, across all its plans. A page
+  given only `read` access to those values can place the symbols but not change them.
+- **What the limits mean.** AdamRMS holds 64 KB in a value and 1 MB across an App's values. A
+  symbol's two paths are at most 20,000 characters each, as a plan's are, so one symbol always
+  fits in a value. Most are 1 to 3 KB, so there's room for a few hundred. A very detailed import
+  can reach 40 KB, and about 25 of those would fill the space. Custom report layouts share it.
+- **A plan keeps its own copy.** Placing a symbol copies its drawing into the plan's fixture
+  type, with `symbol.key` set to `own:<id>`. So a plan still opens and prints after the symbol is
+  deleted, and for someone who can't read the organisation's values. Choosing an edited symbol
+  again in the picker brings its new drawing into the plan.
+- **An SVG file is never trusted.** It's read as text by the App's own parser (`svg.ts`), never
+  put into the page, so nothing in it runs or loads. Only `path`, `rect`, `circle`, `ellipse`,
+  `line`, `polyline` and `polygon` inside `svg` and `g` are read, with their transforms. Scripts,
+  styles, pictures, text, links, `use` and anything else are skipped, and the member is told how
+  many things were left out. What's kept is rewritten as plain `M`, `L`, `C` and `Z` path data in
+  millimetres.

@@ -37,6 +37,8 @@ import {
   type SequenceOrder,
 } from "./edits";
 import {
+  CELL_COLUMNS,
+  cellCount,
   customColumn,
   planColumns,
   planRows,
@@ -455,6 +457,10 @@ const FixtureRow = memo(function FixtureRow({
               />
             </Table.Td>
           );
+        // A fixture with several cells shows them all in one cell here, such as channels
+        // "11-14". Each is changed in the fixture's details, not typed over as one.
+        if (cellCount(row) > 1 && CELL_COLUMNS.includes(column.key))
+          return <Table.Td key={column.key}>{column.value(row)}</Table.Td>;
         if (readOnly || !column.editable)
           return <Table.Td key={column.key}>{column.value(row)}</Table.Td>;
         const cell = `${fixture.id}\n${column.key}`;

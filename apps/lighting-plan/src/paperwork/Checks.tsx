@@ -1,5 +1,6 @@
 import { Badge, Button, Group, NumberInput, Stack, Text } from "@mantine/core";
 import { IconListSearch, IconMapPin } from "@tabler/icons-react";
+import type { Page } from "../model";
 import type { Issue } from "./checks";
 
 /**
@@ -9,37 +10,64 @@ import type { Issue } from "./checks";
 export function Checks({
   issues,
   onShow,
-  minTextPaperMm,
-  onMinTextPaperMm,
+  page,
+  onPage,
 }: {
   issues: Issue[];
   onShow: (issue: Issue) => void;
-  minTextPaperMm: number;
+  /** The plan's page setup, which holds what the checks measure against. */
+  page: Page;
   /** Left out when the plan can't be changed. */
-  onMinTextPaperMm?: (minTextPaperMm: number) => void;
+  onPage?: (changes: Partial<Page>, label: string) => void;
 }) {
   return (
     <Stack gap="xs">
-      <NumberInput
-        label="Smallest text (mm on paper)"
-        description="Text printed smaller than this is flagged. For example: 1.8 is about 5 point."
-        w={320}
-        min={0.5}
-        max={20}
-        step={0.1}
-        decimalScale={1}
-        disabled={!onMinTextPaperMm}
-        value={minTextPaperMm}
-        onChange={(value) => {
-          const size = Number(value);
-          if (size >= 0.5 && size <= 20 && size !== minTextPaperMm)
-            onMinTextPaperMm?.(size);
-        }}
-      />
+      <Group align="flex-start">
+        <NumberInput
+          label="Smallest text (mm on paper)"
+          description="Text printed smaller than this is flagged. For example: 1.8 is about 5 point."
+          w={320}
+          min={0.5}
+          max={20}
+          step={0.1}
+          decimalScale={1}
+          disabled={!onPage}
+          value={page.minTextPaperMm}
+          onChange={(value) => {
+            const size = Number(value);
+            if (size >= 0.5 && size <= 20 && size !== page.minTextPaperMm)
+              onPage?.({ minTextPaperMm: size }, "Set smallest text");
+          }}
+        />
+        <NumberInput
+          label="Smallest spacing between fixtures (mm)"
+          description="Between hanging points on one position. For example: 450. At 0, only fixtures that overlap are flagged."
+          w={320}
+          min={0}
+          max={5000}
+          step={50}
+          allowDecimal={false}
+          disabled={!onPage}
+          value={page.minFixtureSpacingMm}
+          onChange={(value) => {
+            const spacing = Number(value);
+            if (
+              value !== "" &&
+              spacing >= 0 &&
+              spacing <= 5000 &&
+              spacing !== page.minFixtureSpacingMm
+            )
+              onPage?.(
+                { minFixtureSpacingMm: spacing },
+                "Set smallest spacing",
+              );
+          }}
+        />
+      </Group>
       {issues.length === 0 && (
         <Text c="dimmed">
-          No problems found. Channels, addresses, units, loads and how the
-          printed sheet reads are checked as the plan changes.
+          No problems found. Channels, addresses, units, loads, spacing and how
+          the printed sheet reads are checked as the plan changes.
         </Text>
       )}
       {issues.map((issue, index) => (
