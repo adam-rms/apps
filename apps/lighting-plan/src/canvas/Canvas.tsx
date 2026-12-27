@@ -101,6 +101,8 @@ export interface CanvasProps {
   /** Open maintenance jobs on fixtures' assets, by fixture id, marked on the drawing. */
   faults?: ReadonlyMap<string, Fault[]>;
   images?: Readonly<Record<string, string>>;
+  /** Which sheet of the plan is shown, such as "2 of 3", for the title block. */
+  sheetNumber?: string;
   /** Changes whenever the view should fit the sheet again. */
   fitKey: unknown;
   /** Changes whenever the view should move to show the selection, if it's out of sight. */
@@ -155,6 +157,7 @@ export function Canvas({
   readOnly,
   faults,
   images,
+  sheetNumber,
   fitKey,
   revealKey,
   zoomRef,
@@ -764,6 +767,7 @@ export function Canvas({
               layout={layout}
               symbolPrefix={`${PREFIX}symbol-`}
               images={images}
+              number={sheetNumber}
             />
           </g>
 
