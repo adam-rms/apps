@@ -175,11 +175,19 @@ export function Sheet({
           )}
           {key.map((type, i) => {
             const y = keyBottom + keyHeight - s(8 + KEY_ROW * (i + 0.5));
+            // A long symbol, such as a batten, is drawn smaller so it stays in its column.
+            const size = symbolReach(type);
+            const fit = Math.min(
+              1,
+              s(14) / Math.max(2 * size.side, 1),
+              s(KEY_ROW - 2) / Math.max(size.front + size.back, 1),
+            );
+            const lift = ((size.front - size.back) / 2) * fit;
             return (
               <g key={type.id}>
                 <use
                   href={`#${symbolPrefix}${type.id}`}
-                  transform={`translate(${blockLeft + s(9)} ${y})`}
+                  transform={`translate(${blockLeft + s(9)} ${y - lift}) scale(${fit})`}
                   fill="#ffffff"
                   stroke="#000000"
                 />

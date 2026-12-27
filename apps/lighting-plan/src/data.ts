@@ -63,6 +63,15 @@ export async function loadPlans(on?: "venue"): Promise<LoadedPlan[]> {
   return loaded.filter((x): x is LoadedPlan => x !== null);
 }
 
+/** Reads one plan again as it's saved now, or null if its file is no longer a plan. */
+export async function loadPlan(fileUuid: string): Promise<LoadedPlan | null> {
+  const { file, data } = await adamrms().files.get(fileUuid);
+  const result = readPlan(decode(data));
+  return result.ok
+    ? { plan: result.plan, file: { fileUuid, version: file.version } }
+    : null;
+}
+
 /**
  * Saves a plan as a file on the page's record. A plan already saved is replaced only if nobody has
  * changed it since `file.version`; otherwise this throws an AdamRMSError with code CONFLICT.
