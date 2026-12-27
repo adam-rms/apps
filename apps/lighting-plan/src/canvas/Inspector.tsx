@@ -70,7 +70,7 @@ import {
 import { FIELD_NAMES, PLACES, placeLabel, placeOf, type Place } from "./labels";
 import { formatLength, parseLength, type Units } from "./units";
 import { renumberUnits, TEXT_FIELDS } from "../paperwork/edits";
-import { FIXTURE_FIELDS } from "../model";
+import { LABEL_FIELDS } from "../model";
 import { BUTTON_TIPS, Tip } from "../help";
 import { fixturePlace, positionsById, sheet, type Layout } from "./layout";
 import { FixtureStock } from "../adamrms/FixtureStock";
@@ -1102,7 +1102,7 @@ function FixtureFields({
       </Menu>
       {type && (
         <Section title={`Written beside every ${type.shortName || type.name}`}>
-          {FIXTURE_FIELDS.map((field) => {
+          {LABEL_FIELDS.map((field) => {
             const slot = type.labels.find((l) => l.field === field);
             return (
               <Group key={field} gap="xs" wrap="nowrap" align="flex-end">
@@ -1337,6 +1337,15 @@ function PositionFields({
           disabled={readOnly}
           onCommit={(z) => set({ z }, "Set height")}
         />
+        {(position.kind === "boom" || position.kind === "ladder") && (
+          <LengthField
+            label="Bottom height"
+            units={plan.page.units}
+            value={position.zBottom}
+            disabled={readOnly}
+            onCommit={(zBottom) => set({ zBottom }, "Set bottom height")}
+          />
+        )}
         <LengthField
           label="Width drawn"
           units={plan.page.units}

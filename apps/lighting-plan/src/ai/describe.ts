@@ -202,7 +202,7 @@ export function describeFixtures(
       if (key === "address")
         out.address =
           (type?.cells ?? 1) > 1
-            ? labelText(fixture, "address")
+            ? labelText(fixture, "address", plan)
             : addressText(fixture);
       else if (
         (key === "channel" ||
@@ -211,7 +211,7 @@ export function describeFixtures(
           key === "colour") &&
         (type?.cells ?? 1) > 1
       )
-        out[key] = labelText(fixture, key);
+        out[key] = labelText(fixture, key, plan);
       // Where it is comes as numbers, below, whether asked for or not.
       else if (column && !PLACE_COLUMNS.some((place) => place.key === key))
         out[key] = column.value(row);

@@ -133,7 +133,9 @@ export function nearestPosition(
  * Moves what's selected by `delta` in a layout.
  *
  * A position takes its fixtures with it. In the scaled layout a moved fixture hangs on whatever
- * position it's dropped on, within `attachWithin`, or on none. In the schematic layout only the
+ * position it's dropped on, within `attachWithin`, or on none. One on a boom, or any position at
+ * one point, is drawn beside it and never on it, so it stays on it unless it's dropped on
+ * another position or carried further than `leaveBeyond` from it. In the schematic layout only the
  * schematic places change: nothing moves in the real world.
  */
 export function moveItems(
@@ -142,6 +144,7 @@ export function moveItems(
   delta: Point,
   layout: Layout,
   attachWithin = 0,
+  leaveBeyond = Infinity,
 ): PlanDocument {
   if (!delta.x && !delta.y) return plan;
   const chosen = new Set(ids);
@@ -171,7 +174,12 @@ export function moveItems(
       if (!chosen.has(fixture.id)) return fixture;
       const at = add(fixture.at, delta);
       const hung = nearestPosition(next, at, layout, attachWithin);
-      return { ...fixture, at, positionId: hung?.position.id ?? null };
+      if (hung) return { ...fixture, at, positionId: hung.position.id };
+      const was = fixture.positionId ? before.get(fixture.positionId) : null;
+      const stays =
+        was?.path.length === 1 &&
+        Math.hypot(at.x - was.path[0].x, at.y - was.path[0].y) <= leaveBeyond;
+      return { ...fixture, at, positionId: stays ? was.id : null };
     }
     // A fixture worked out from its position follows it without being touched.
     if (carried && !fixture.schematic) return fixture;

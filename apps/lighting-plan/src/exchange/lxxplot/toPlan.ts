@@ -796,6 +796,7 @@ export function toPlan(
             item.heightMetres !== undefined
               ? round(item.heightMetres * 1000)
               : null,
+          zBottom: null,
           widthMm: 48,
           stroke: stroke(item.style),
           nameShown: named ? "start" : "none",
@@ -874,7 +875,8 @@ export function toPlan(
   for (const fixture of fixtures) {
     const shown = shownFields.get(fixture);
     for (const slot of typeById.get(fixture.typeId)?.labels ?? []) {
-      if (slot.field === "address" || shown?.has(slot.field)) continue;
+      if (slot.field === "address" || slot.field === "height") continue;
+      if (shown?.has(slot.field)) continue;
       if (fixture[slot.field] !== "") fixture.hiddenLabels.push(slot.field);
     }
   }

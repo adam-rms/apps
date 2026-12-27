@@ -16,6 +16,7 @@ export const FIELD_NAMES: Record<LabelSlot["field"], string> = {
   gobo: "Gobo",
   purpose: "Purpose",
   notes: "Notes",
+  height: "Height",
 };
 
 export type Place = "inside" | "front" | "behind" | "left" | "right";

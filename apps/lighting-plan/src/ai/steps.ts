@@ -1408,26 +1408,21 @@ const DO: {
     // A fixture let go within 150 mm of a bar hangs on it.
     const moved = moveItems(plan, ids, delta!, layout, 150);
     // Fixtures on a boom, or any position at one point, are drawn beside it and never on it. So
-    // one that lands on no other position still hangs where it did.
+    // one that lands on no other position still hangs where it did: moveItems keeps it there.
     const onePoint = new Set(
       plan.positions.filter((p) => p.path.length === 1).map((p) => p.id),
     );
     const before = new Map(plan.fixtures.map((f) => [f.id, f.positionId]));
     let kept = 0;
     let letGo = 0;
-    const fixtures = moved.fixtures.map((fixture) => {
+    for (const fixture of moved.fixtures) {
       const was = before.get(fixture.id) ?? null;
-      if (!ids.includes(fixture.id) || fixture.positionId !== null || !was)
-        return fixture;
-      if (onePoint.has(was)) {
-        kept++;
-        return { ...fixture, positionId: was };
-      }
-      letGo++;
-      return fixture;
-    });
+      if (!ids.includes(fixture.id) || !was) continue;
+      if (fixture.positionId === was && onePoint.has(was)) kept++;
+      else if (fixture.positionId === null) letGo++;
+    }
     return {
-      plan: { ...moved, fixtures },
+      plan: moved,
       ids: [],
       say:
         `Moved ${plural(ids.length, "thing")} by x ${delta!.x}, y ${delta!.y}.` +

@@ -83,10 +83,19 @@ export function parseLength(text: string, units: Units): number | null {
 
 /** A position's name as it's written on the plan, with its height where that's known. */
 export function positionNameText(
-  position: { name: string; z: number | null; heightShown?: boolean },
+  position: {
+    name: string;
+    z: number | null;
+    zBottom?: number | null;
+    heightShown?: boolean;
+  },
   units: Units,
 ): string {
-  return position.z === null || position.heightShown === false
-    ? position.name
-    : `${position.name} (${formatHeight(position.z, units)})`;
+  if (position.z === null || position.heightShown === false)
+    return position.name;
+  const top = formatHeight(position.z, units);
+  // A boom or ladder with a known bottom reads "Boom SL (1.2 m to 3 m)".
+  return position.zBottom == null
+    ? `${position.name} (${top})`
+    : `${position.name} (${formatHeight(position.zBottom, units)} to ${top})`;
 }

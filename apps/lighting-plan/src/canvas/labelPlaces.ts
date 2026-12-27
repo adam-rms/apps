@@ -61,7 +61,7 @@ export function movedLabels(plan: PlanDocument, layout: Layout): Moved {
         placeOf(type, slot) !== "inside"
       )
         continue;
-      const text = labelText(fixture, slot.field);
+      const text = labelText(fixture, slot.field, plan);
       if (!text) continue;
       const size = slot.sizePaperMm * scale;
       const width = textWidth(text, size, slot.bold);

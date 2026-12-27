@@ -123,6 +123,11 @@ const PREFIX = "canvas-";
 const SNAP_PX = 14;
 /** A fixture within this many millimetres of a position hangs on it. */
 const ON_POSITION_MM = 60;
+/**
+ * A fixture on a boom is drawn beside it, so it stays on the boom until it's dragged this many
+ * millimetres from it.
+ */
+const OFF_BOOM_MM = 2000;
 
 type Drag =
   | { kind: "pan"; pointer: number; from: Point; view: View }
@@ -538,7 +543,9 @@ export function Canvas({
         else delta = snap(delta, e);
         setCatching(hung && { id: hung.position.id, at: hung.on.point });
         drag.moved = true;
-        setPreview(moveItems(plan, drag.ids, delta, layout, ON_POSITION_MM));
+        setPreview(
+          moveItems(plan, drag.ids, delta, layout, ON_POSITION_MM, OFF_BOOM_MM),
+        );
         return;
       }
       case "rotate": {
@@ -986,7 +993,7 @@ export function Canvas({
               .find((type) => type.id === fixture.typeId)
               ?.labels.filter(
                 (slot) =>
-                  labelText(fixture, slot.field) &&
+                  labelText(fixture, slot.field, shown) &&
                   !fixture.hiddenLabels.includes(slot.field),
               )
               .map((slot) => {

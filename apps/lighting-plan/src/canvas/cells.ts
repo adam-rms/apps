@@ -1,4 +1,12 @@
-import type { Cell, Fixture, FixtureType, LabelSlot } from "../model/schema";
+import type {
+  Cell,
+  Fixture,
+  FixtureField,
+  FixtureType,
+  LabelSlot,
+  PlanDocument,
+} from "../model/schema";
+import { formatHeight } from "./units";
 
 /**
  * A fixture with several cells, such as a batten with four circuits, keeps paperwork for each.
@@ -143,7 +151,34 @@ const address = (cell: Cell) =>
       : `${cell.universe}/${cell.address}`;
 
 /** What a label shows for a fixture, covering every cell it has paperwork for. */
-export function labelText(fixture: Fixture, field: LabelSlot["field"]): string {
+export function labelText(
+  fixture: Fixture,
+  field: LabelSlot["field"],
+  plan: Pick<PlanDocument, "positions" | "page">,
+): string {
+  return field === "height"
+    ? heightText(fixture, plan)
+    : fieldText(fixture, field);
+}
+
+/**
+ * A fixture's height as its label writes it, in the plan's units: its own height, or its
+ * position's where it has none. Empty where neither is known.
+ */
+export function heightText(
+  fixture: Fixture,
+  plan: Pick<PlanDocument, "positions" | "page">,
+): string {
+  const z =
+    fixture.z ??
+    (fixture.positionId === null
+      ? null
+      : (plan.positions.find((p) => p.id === fixture.positionId)?.z ?? null));
+  return z === null ? "" : formatHeight(z, plan.page.units);
+}
+
+/** One paperwork field of a fixture as its label writes it, for all its cells. */
+export function fieldText(fixture: Fixture, field: FixtureField): string {
   const cells = cellsOf(fixture, fixture.otherCells.length + 1);
   switch (field) {
     case "address": {
