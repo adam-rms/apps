@@ -89,9 +89,11 @@ function product(type: Parsed.FixtureType): LibraryFixture | null {
       if (UNLIT_CATEGORIES.includes(candidate.category)) continue;
       if (allowed && !allowed.includes(candidate.category)) continue;
       // A family's name fits every size in it, so the size must agree too: every number in the
-      // library fixture's name has to be somewhere in the type's names.
+      // library fixture's name has to be somewhere in the type's names or be its wattage.
       const numbers: string[] =
-        `${type.name} ${type.fullName ?? ""}`.match(/\d+/g) ?? [];
+        `${type.name} ${type.fullName ?? ""} ${type.watts ?? ""}`.match(
+          /\d+/g,
+        ) ?? [];
       if (
         (candidate.name.match(/\d+/g) ?? []).some((n) => !numbers.includes(n))
       )
