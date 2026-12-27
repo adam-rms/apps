@@ -342,6 +342,8 @@ export const GUIDE: GuideSection[] = [
       "Link each fixture type to an asset type. On a project, the list then shows how many are free for the project's dates, and marks where the plan needs more than there are.",
       "**Add to project** adds the plan's equipment to the project, after showing you what will be added.",
       "To say which asset a fixture is, select it and choose its **Asset** under **Stock** in the details. A fixture whose asset has an open maintenance job is then marked on the drawing: red if the job stops the asset going out, yellow if not. The jobs are listed in the fixture's details and in **Equipment**, so a faulty fixture doesn't reach the rig.",
+      "The scan button beside **Asset** reads the asset's label with AdamRMS's scanner and links that asset.",
+      "**Rig check**, in **Equipment**, works along one position at a time. Choose **Scan**, then scan each fixture's label in the order they hang, or type its asset ID. Each scan links the asset to the next fixture. It stops to tell you when a label isn't an asset, is the wrong asset type, or belongs to an asset the plan has somewhere else, which you can move.",
       "Turn on **Venue's own** for a fixture that's part of the venue's rig. It's left out of the equipment the project needs. A plan started from a venue's plan has it on for every fixture that came with it.",
     ],
   },

@@ -9,6 +9,7 @@ import {
   Modal,
   Stack,
   Table,
+  Tabs,
   Text,
   Title,
 } from "@mantine/core";
@@ -26,6 +27,7 @@ import {
 import { equipmentNeeded, linkAssetType, type StockRow } from "./equipment";
 import type { Fault } from "./faults";
 import { AssetTypeSelect } from "./AssetTypeSelect";
+import { RigCheck } from "./RigCheck";
 
 const count = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
@@ -187,7 +189,7 @@ function AddToProjectModal({
  * It only reads the plan. Choosing an asset type hands back a changed plan through `onChange`,
  * for whoever holds the open plan to keep and save.
  */
-export function EquipmentPanel({
+function StockPanel({
   plan,
   onChange,
 }: {
@@ -472,5 +474,33 @@ export function EquipmentPanel({
         />
       )}
     </Stack>
+  );
+}
+
+/**
+ * A plan's equipment, in two parts. Stock sets what the plan uses beside what the organisation
+ * has. Rig check says which asset each fixture is, by scanning along each position.
+ *
+ * It only reads the plan. A change hands back a changed plan through `onChange`, for whoever
+ * holds the open plan to keep and save.
+ */
+export function EquipmentPanel(props: {
+  plan: PlanDocument;
+  /** Leave out for a plan the member can't change. */
+  onChange?: (plan: PlanDocument) => void;
+}) {
+  return (
+    <Tabs defaultValue="stock" keepMounted={false}>
+      <Tabs.List mb="md">
+        <Tabs.Tab value="stock">Stock</Tabs.Tab>
+        <Tabs.Tab value="rig-check">Rig check</Tabs.Tab>
+      </Tabs.List>
+      <Tabs.Panel value="stock">
+        <StockPanel {...props} />
+      </Tabs.Panel>
+      <Tabs.Panel value="rig-check">
+        <RigCheck {...props} />
+      </Tabs.Panel>
+    </Tabs>
   );
 }

@@ -11,6 +11,7 @@ import {
   type ProjectLine,
   type StockRow,
 } from "./equipment";
+import type { ScannedAsset } from "./rigCheck";
 import {
   faultsByFixture,
   linkedAssetUuids,
@@ -159,6 +160,47 @@ export async function loadAssetIds(
     for (const asset of assets) ids.set(asset.uuid, asset.primaryID);
   }
   return ids;
+}
+
+/**
+ * The asset with exactly this asset ID, such as one read from its label, or null if there's none.
+ * Any of an asset's IDs counts, not only the one shown in lists.
+ */
+export async function findAssetById(
+  assetId: string,
+): Promise<ScannedAsset | null> {
+  const wanted = assetId.trim().toLowerCase();
+  if (!wanted) return null;
+  const { assets } = await call<{
+    assets: (ScannedAsset & { identifiers: { value: string }[] })[];
+  }>("assets.list", { search: assetId.trim(), limit: 50 });
+  const asset = assets.find(
+    (found) =>
+      found.primaryID.toLowerCase() === wanted ||
+      found.identifiers.some((id) => id.value.toLowerCase() === wanted),
+  );
+  return asset
+    ? {
+        uuid: asset.uuid,
+        primaryID: asset.primaryID,
+        assetTypeUUID: asset.assetTypeUUID,
+        assetTypeName: asset.assetTypeName,
+      }
+    : null;
+}
+
+/**
+ * Asks the member to scan an asset's label with AdamRMS's own scanner. Resolves with what was
+ * scanned, null if they closed the scanner, or "unavailable" where AdamRMS can't scan for an App
+ * yet.
+ */
+export async function scanLabel(): Promise<string | null | "unavailable"> {
+  try {
+    const scanned = await adamrms().ui.scan();
+    return scanned ? scanned.value : null;
+  } catch {
+    return "unavailable";
+  }
 }
 
 /** One asset type to add to the project, and how many. */

@@ -3,6 +3,7 @@ import {
   backdropSchema,
   fixtureSchema,
   fixtureTypeSchema,
+  positionSchema,
   newPlan,
   type PlanDocument,
 } from "../src/model";
@@ -12,20 +13,30 @@ const bridge = vi.hoisted(() => ({
   record: { type: "project", uuid: "project-1" },
   canCall: {} as Record<string, boolean>,
   call: vi.fn<(key: string, input: any) => Promise<unknown>>(),
+  scan: vi.fn<() => Promise<{ value: string } | null>>(),
 }));
 vi.mock("../src/bridge", () => ({
   adamrms: () => ({
     context: { record: bridge.record, canCall: bridge.canCall },
     functions: { call: bridge.call },
+    ui: { scan: bridge.scan },
   }),
 }));
 
 import {
   addEquipmentToProject,
+  findAssetById,
   loadAssetIds,
   loadFaults,
   loadPlanStock,
+  scanLabel,
 } from "../src/adamrms/calls";
+import {
+  linkAsset,
+  rigGroups,
+  scanOutcome,
+  type ScannedAsset,
+} from "../src/adamrms/rigCheck";
 import {
   compareWithStock,
   equipmentNeeded,
@@ -90,6 +101,7 @@ beforeEach(() => {
     "maintenance-jobs.list": true,
   };
   bridge.call.mockReset();
+  bridge.scan.mockReset();
 });
 
 describe("what a plan needs", () => {
@@ -434,5 +446,113 @@ describe("starting from a venue's plan", () => {
     plan.fixtures[0].channel = "99";
     expect(venue.fixtures[0].channel).toBe("1");
     expect(venue.backdrops[0].file.on).toBe("project");
+  });
+});
+
+describe("the rig check", () => {
+  const asset = (uuid: string, assetTypeUUID = "at-profile"): ScannedAsset => ({
+    uuid,
+    primaryID: uuid.toUpperCase(),
+    assetTypeUUID,
+    assetTypeName: "Source Four 26°",
+  });
+
+  it("lists each position's fixtures in the order they hang, without the venue's own", () => {
+    const plan = rigged();
+    plan.positions.push(
+      positionSchema.parse({
+        id: "lx1",
+        layerId: plan.layers[2].id,
+        name: "LX 1",
+        kind: "bar",
+        path: [
+          { x: -5000, y: 2000 },
+          { x: 5000, y: 2000 },
+        ],
+      }),
+    );
+    const at = (id: string, x: number, venueOwned = false) =>
+      Object.assign(
+        plan.fixtures.find((f) => f.id === id)!,
+        {
+          positionId: "lx1",
+          at: { x, y: 2000 },
+          venueOwned,
+        },
+      );
+    at("1", 3000);
+    at("2", -1000);
+    at("4", 0);
+    at("5", 1000, true);
+    const ids = () =>
+      rigGroups(plan).map((group) => [
+        group.position?.name ?? null,
+        group.fixtures.map((f) => f.id),
+      ]);
+    expect(ids()).toEqual([
+      ["LX 1", ["2", "4", "1"]],
+      [null, ["3", "6"]],
+    ]);
+    plan.positions[0].numberedFrom = "end";
+    expect(ids()[0]).toEqual(["LX 1", ["1", "4", "2"]]);
+  });
+
+  it("says what a scan means for a fixture", () => {
+    const plan = rigged();
+    expect(scanOutcome(plan, "3", null)).toEqual({ kind: "not-found" });
+    expect(scanOutcome(plan, "3", asset("asset-7")).kind).toBe("link");
+    expect(scanOutcome(plan, "1", asset("asset-1")).kind).toBe("confirmed");
+    expect(scanOutcome(plan, "3", asset("asset-2"))).toMatchObject({
+      kind: "elsewhere",
+      fixture: { id: "2" },
+    });
+    expect(scanOutcome(plan, "4", asset("asset-7")).kind).toBe("wrong-type");
+    expect(scanOutcome(plan, "6", asset("asset-7")).kind).toBe("no-asset-type");
+  });
+
+  it("links an asset to one fixture only", () => {
+    const plan = linkAsset(rigged(), "3", "asset-2");
+    expect(plan.fixtures.map((f) => f.assetUuid).slice(0, 3)).toEqual([
+      "asset-1",
+      null,
+      "asset-2",
+    ]);
+  });
+
+  it("finds an asset by any of its asset IDs, exactly", async () => {
+    bridge.call.mockResolvedValue({
+      assets: [
+        {
+          uuid: "a-10",
+          primaryID: "LX-00010",
+          identifiers: [{ value: "LX-00010" }],
+          assetTypeUUID: "at-profile",
+          assetTypeName: "Profile",
+        },
+        {
+          uuid: "a-1",
+          primaryID: "LX-0001",
+          identifiers: [{ value: "LX-0001" }, { value: "5012345678900" }],
+          assetTypeUUID: "at-profile",
+          assetTypeName: "Profile",
+        },
+      ],
+    });
+    expect((await findAssetById(" lx-0001 "))?.uuid).toBe("a-1");
+    expect(bridge.call).toHaveBeenCalledWith("assets.list", {
+      search: "lx-0001",
+      limit: 50,
+    });
+    expect((await findAssetById("5012345678900"))?.uuid).toBe("a-1");
+    expect(await findAssetById("LX-000")).toBeNull();
+  });
+
+  it("says when AdamRMS can't scan, and when the member closed the scanner", async () => {
+    bridge.scan.mockResolvedValueOnce({ value: "LX-0001" });
+    expect(await scanLabel()).toBe("LX-0001");
+    bridge.scan.mockResolvedValueOnce(null);
+    expect(await scanLabel()).toBeNull();
+    bridge.scan.mockRejectedValueOnce(new Error("Unknown method"));
+    expect(await scanLabel()).toBe("unavailable");
   });
 });

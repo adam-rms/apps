@@ -1,6 +1,7 @@
 export * from "./equipment";
 export * from "./faults";
 export * from "./houseRig";
+export * from "./rigCheck";
 export * from "./calls";
 export { AssetTypeSelect } from "./AssetTypeSelect";
 export { AssetSelect } from "./AssetSelect";

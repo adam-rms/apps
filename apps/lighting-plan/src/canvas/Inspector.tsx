@@ -1019,6 +1019,7 @@ function FixtureFields({
       )}
       <Section title="Stock">
         <FixtureStock
+          plan={plan}
           fixtures={fixtures}
           type={type}
           faults={faults}
