@@ -140,6 +140,13 @@ export interface AdamRMSPage {
     openLink(url: string): Promise<unknown>;
     /** While true, AdamRMS asks before the browser tab closes or reloads. */
     unsaved(unsaved: boolean): Promise<unknown>;
+    /**
+     * Asks the member to scan a barcode or QR code with AdamRMS's own scanner, which says which
+     * App asked. `value` is the text of what was scanned, such as an asset's tag. Resolves with
+     * `null` if the member closed the scanner without scanning. Starting another scan ends the
+     * one before it with `null`.
+     */
+    scan(): Promise<{ value: string } | null>;
   };
   /** Sets the page's own path in AdamRMS's address, so Back and Forward work. */
   navigate(path: string, options?: { replace?: boolean }): Promise<unknown>;
