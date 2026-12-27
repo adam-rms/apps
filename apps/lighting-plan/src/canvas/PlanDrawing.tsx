@@ -25,7 +25,8 @@ import type {
 } from "../model";
 import { add, angleOf, distance, rotate } from "./geometry";
 import { gelColour, isDark } from "./gels";
-import { drawnOffset, placeOf } from "./labels";
+import { placeOf } from "./labels";
+import { movedLabels } from "./labelPlaces";
 import { withDimensionEnds } from "./arrange";
 import { formatLength, type Units } from "./units";
 import {
@@ -361,10 +362,13 @@ const FixtureView = memo(function FixtureView({
   y,
   rotation,
   symbolId,
+  moved,
   look,
   grey,
   selected,
 }: {
+  /** Its labels written beside its symbol, where they'd hide it: see labelPlaces.ts. */
+  moved: Partial<Record<LabelSlot["field"], Point>> | undefined;
   fixture: Fixture;
   type: FixtureType | undefined;
   x: number;
@@ -401,13 +405,10 @@ const FixtureView = memo(function FixtureView({
         if (!text || fixture.hiddenLabels.includes(slot.field)) return null;
         const size = slot.sizePaperMm * look.scale;
         const wide = textWidth(text, size, slot.bold);
-        const offset = drawnOffset(
-          type,
-          slot,
-          fixture.labelOffsets[slot.field],
-          wide,
-          size,
-        );
+        const offset =
+          fixture.labelOffsets[slot.field] ??
+          moved?.[slot.field] ??
+          slot.offset;
         const where = add(at, rotate(offset, rotation));
         const inside =
           !!type && placeOf(type, { ...slot, offset }) === "inside";
@@ -743,6 +744,7 @@ export function PlanDrawing({
   const positions = positionsById(plan);
   const types = new Map(plan.fixtureTypes.map((type) => [type.id, type]));
   const symbolPrefix = `${idPrefix}symbol-`;
+  const labelsMoved = movedLabels(plan, layout);
 
   const drawLayer = (layer: Layer) => {
     if (!layer.visible || (print && !layer.printed)) return null;
@@ -797,6 +799,7 @@ export function PlanDrawing({
               y={drawn.at.y}
               rotation={drawn.rotation}
               symbolId={symbolPrefix + (type ? type.id : "unknown")}
+              moved={labelsMoved.get(fixture.id)}
               look={look}
               grey={grey}
               selected={selection.has(fixture.id)}

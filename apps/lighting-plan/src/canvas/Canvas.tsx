@@ -55,8 +55,8 @@ import {
 } from "./layout";
 import { flushSync } from "react-dom";
 import { checkSpacing } from "../paperwork/spacing";
-import { positionNames, textCorners, textWidth } from "./texts";
-import { drawnOffset } from "./labels";
+import { positionNames, textCorners } from "./texts";
+import { labelOffset, movedLabels } from "./labelPlaces";
 import { FONT, PlanDrawing, SELECTED, labelText } from "./PlanDrawing";
 import { anchorNear, dimensionEnds, itemPoints } from "./arrange";
 import { Sheet } from "./Sheet";
@@ -990,23 +990,10 @@ export function Canvas({
                   !fixture.hiddenLabels.includes(slot.field),
               )
               .map((slot) => {
-                const labelSize = slot.sizePaperMm * paper.scale;
                 const at = add(
                   fixtureDrawn.at,
                   rotate(
-                    drawnOffset(
-                      shown.fixtureTypes.find(
-                        (type) => type.id === fixture.typeId,
-                      )!,
-                      slot,
-                      fixture.labelOffsets[slot.field],
-                      textWidth(
-                        labelText(fixture, slot.field),
-                        labelSize,
-                        slot.bold,
-                      ),
-                      labelSize,
-                    ),
+                    labelOffset(movedLabels(shown, layout), fixture, slot),
                     fixtureDrawn.rotation,
                   ),
                 );

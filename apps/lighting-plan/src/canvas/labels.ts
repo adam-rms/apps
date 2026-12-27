@@ -108,30 +108,42 @@ export function placeLabel(
 }
 
 /**
- * Where a label is drawn, from its symbol's hanging point. A plain label set inside a symbol
- * too small to hold it is written just behind the symbol, so the symbol can still be seen.
- * One the member has moved on a fixture (`moved`) stays where they put it.
+ * Whether a plain label set inside a symbol hides it: the label would cover nearly half of
+ * the symbol's box or more. A bracketed number on a long profile doesn't, and one on a small LED
+ * unit does.
  */
-export function drawnOffset(
+export function hidesSymbol(
   type: FixtureType,
-  slot: LabelSlot,
-  moved: Point | undefined,
   textWidthMm: number,
   sizeMm: number,
-): Point {
-  if (moved) return moved;
-  if (slot.frame !== "none" || placeOf(type, slot) !== "inside")
-    return slot.offset;
+): boolean {
   const { front, back, side } = symbolReach(type);
-  const fits = textWidthMm <= side * 2 * 0.8 && sizeMm <= (front + back) * 0.6;
-  if (fits) return slot.offset;
-  // Behind it, or in front or to the right if another of the type's labels is already there.
+  return textWidthMm * sizeMm > 0.45 * (side * 2) * (front + back);
+}
+
+/**
+ * Where else a label that hides its symbol could be written, nearest choice first: behind the
+ * symbol, in front of it, then to either side. Sides another of the type's labels already
+ * uses are left out.
+ */
+export function besideSymbol(
+  type: FixtureType,
+  slot: LabelSlot,
+  textWidthMm: number,
+  sizeMm: number,
+): Point[] {
+  const { front, back, side } = symbolReach(type);
   const taken = new Set(
     type.labels
       .filter((other) => other !== slot)
       .map((other) => placeOf(type, other)),
   );
-  if (!taken.has("behind")) return { x: 0, y: -(back + sizeMm * 0.8) };
-  if (!taken.has("front")) return { x: 0, y: front + sizeMm * 0.8 };
-  return { x: side + textWidthMm / 2 + sizeMm * 0.4, y: 0 };
+  const across = side + textWidthMm / 2 + sizeMm * 0.4;
+  const places: [Place, Point][] = [
+    ["behind", { x: 0, y: -(back + sizeMm * 0.8) }],
+    ["front", { x: 0, y: front + sizeMm * 0.8 }],
+    ["right", { x: across, y: 0 }],
+    ["left", { x: -across, y: 0 }],
+  ];
+  return places.filter(([place]) => !taken.has(place)).map(([, at]) => at);
 }

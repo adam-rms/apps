@@ -31,12 +31,13 @@ import {
   reorderItems,
   ungroupItems,
 } from "../src/canvas/arrange";
-import { place, project } from "../src/canvas/geometry";
+import { place, project, rotate, sub } from "../src/canvas/geometry";
 import { commit, redo, startHistory, undo } from "../src/canvas/history";
 import { fixturePlace, positionsById, sheet } from "../src/canvas/layout";
 import { drawnBox, fitSheet, outsideBorder } from "../src/canvas/fit";
 import { titleBlockPaperSize } from "../src/canvas/Sheet";
-import { positionNames } from "../src/canvas/texts";
+import { planTexts, positionNames } from "../src/canvas/texts";
+import { movedLabels } from "../src/canvas/labelPlaces";
 
 /** A 10 m bar at y = 2000 with two lights on it, and a free light. */
 function rig(): PlanDocument {
@@ -82,12 +83,7 @@ const fixture = (plan: PlanDocument, id: string) =>
   plan.fixtures.find((f) => f.id === id)!;
 import { gelColour, isDark } from "../src/canvas/gels";
 import { pathBounds } from "../src/canvas/geometry";
-import {
-  drawnOffset,
-  placeLabel,
-  placeOf,
-  symbolReach,
-} from "../src/canvas/labels";
+import { placeLabel, placeOf, symbolReach } from "../src/canvas/labels";
 import { formatHeight, formatLength, parseLength } from "../src/canvas/units";
 import { fixtureTypeSchema, shapeSchema } from "../src/model";
 
@@ -734,43 +730,110 @@ describe("fitting the sheet to the drawing", () => {
   });
 });
 
-describe("a label inside a small symbol", () => {
-  const type = (path: string) =>
-    ({ symbol: { path }, labels: [] }) as unknown as Parameters<
-      typeof drawnOffset
-    >[0];
-  const slot = {
-    field: "channel",
-    offset: { x: 0, y: 0 },
-    frame: "none",
-    sizePaperMm: 2.5,
-    bold: false,
-    italic: false,
-  } as const;
-  const large = type("M-150 -200 H150 V200 H-150 Z");
-  const small = type("M-60 -40 H60 V40 H-60 Z");
-
-  it("stays inside a symbol that holds it", () => {
-    expect(drawnOffset(large, slot, undefined, 200, 125)).toEqual({
-      x: 0,
-      y: 0,
+describe("a number that would hide a small symbol", () => {
+  /** Lights 300 mm apart up a vertical bar, each with a plain channel number inside it. */
+  const boom = (path: string, sizePaperMm: number, apart = 300) => {
+    const plan = newPlan("Boom");
+    return planDocumentSchema.parse({
+      ...plan,
+      positions: [
+        {
+          id: "rail",
+          layerId: plan.layers[0].id,
+          name: "Rail",
+          kind: "bar",
+          path: [
+            { x: 0, y: 0 },
+            { x: 0, y: 3000 },
+          ],
+        },
+      ],
+      fixtureTypes: [
+        {
+          id: "t",
+          name: "Light",
+          symbol: { path },
+          labels: [
+            {
+              field: "channel",
+              offset: { x: 0, y: 0 },
+              sizePaperMm,
+            },
+          ],
+        },
+      ],
+      fixtures: ["(42)", "2", "(45)", "(45)", "46"].map((channel, i) => ({
+        id: `f${i}`,
+        layerId: plan.layers[0].id,
+        typeId: "t",
+        positionId: "rail",
+        at: { x: 0, y: 500 + i * apart },
+        // Pointing across the stage, so "behind" is along the row of lights' backs.
+        rotation: 90,
+        channel,
+      })),
     });
+  };
+  const PROFILE = "M-80 -350 H80 V350 H-80 Z";
+  const LED = "M-60 -40 H60 V40 H-60 Z";
+  /** Each fixture's channel label, as the plan's point it's written at. */
+  const written = (plan: PlanDocument) =>
+    planTexts(plan, "scaled")
+      .filter((text) => text.kind === "label")
+      .map((text) => ({ id: text.ownerId, text: text.text, at: text.at }));
+
+  it("leaves a bracketed number on a profile long enough to hold it", () => {
+    const plan = boom(PROFILE, 2.5);
+    expect(movedLabels(plan, "scaled").size).toBe(0);
+    for (const [i, label] of written(plan).entries())
+      expect(label).toMatchObject({ id: `f${i}`, at: plan.fixtures[i].at });
   });
 
-  it("is written behind a symbol too small for it, so the symbol shows", () => {
-    expect(drawnOffset(small, slot, undefined, 200, 125)).toEqual({
-      x: 0,
-      y: -140,
-    });
+  it("writes a number beside a symbol too small for it, clear of every other fixture", () => {
+    const plan = boom(LED, 2.5);
+    const moved = movedLabels(plan, "scaled");
+    expect(moved.size).toBe(5);
+    const reach = { side: 60, front: 40, back: 40 };
+    for (const label of written(plan))
+      for (const other of plan.fixtures) {
+        if (other.id === label.id) continue;
+        const local = rotate(sub(label.at, other.at), -other.rotation);
+        const on =
+          Math.abs(local.x) < reach.side &&
+          local.y < reach.front &&
+          local.y > -reach.back;
+        expect(on, `${label.text} on ${other.channel}`).toBe(false);
+      }
   });
 
-  it("stays where it was dragged, or in its frame", () => {
-    expect(drawnOffset(small, slot, { x: 5, y: 5 }, 200, 125)).toEqual({
-      x: 5,
-      y: 5,
-    });
-    expect(
-      drawnOffset(small, { ...slot, frame: "circle" }, undefined, 200, 125),
-    ).toEqual({ x: 0, y: 0 });
+  it("keeps a number on its own symbol when there's no clear side", () => {
+    // Packed solid in a block: every side of the middle light has a neighbour.
+    const plan = boom(LED, 2.5, 90);
+    const packed: PlanDocument = {
+      ...plan,
+      fixtures: [
+        ...plan.fixtures,
+        ...plan.fixtures.flatMap((fixture, i) =>
+          [-1, 1].flatMap((n) =>
+            [1, 2, 3].map((k) => ({
+              ...fixture,
+              id: `g${i}${n}${k}`,
+              at: { x: fixture.at.x + n * k * 85, y: fixture.at.y },
+            })),
+          ),
+        ),
+      ],
+    };
+    const middle = packed.fixtures[2];
+    expect(movedLabels(packed, "scaled").get(middle.id)).toBeUndefined();
+    expect(written(packed).find((label) => label.id === middle.id)!.at).toEqual(
+      middle.at,
+    );
+  });
+
+  it("leaves a dragged label where it was put", () => {
+    const plan = boom(LED, 2.5);
+    plan.fixtures[0].labelOffsets = { channel: { x: 5, y: 5 } };
+    expect(movedLabels(plan, "scaled").has("f0")).toBe(false);
   });
 });
