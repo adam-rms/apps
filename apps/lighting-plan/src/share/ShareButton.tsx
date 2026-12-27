@@ -152,8 +152,8 @@ function ShareLinks({ plan }: { plan: PlanDocument }) {
         else in AdamRMS.
       </Text>
       <Text size="sm">
-        A link shows a copy of the plan as it is when you create the link.
-        Later changes don&apos;t show until you choose Update link.
+        A link shows a copy of the plan as it is when you create the link. Later
+        changes don&apos;t show until you choose Update link.
       </Text>
 
       {error && <Alert color="red">{error}</Alert>}
