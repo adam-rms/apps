@@ -401,6 +401,17 @@ export const GUIDE: GuideSection[] = [
     ],
   },
   {
+    id: "ai",
+    title: "Asking AdamRMS AI about a plan",
+    body: [
+      "AdamRMS AI can read any plan saved on a project or location. Ask it things such as which channels have no colour, what hangs on LX 2, or how many of each fixture the rig needs. It can run the same checks as **Paperwork** and give you a report, such as the channel hookup.",
+      "It can also change a plan: hang fixtures along a bar, number channels, patch addresses, set colours, or draft a whole rig from a description. It asks before it changes anything, and it can only do what you're allowed to do yourself.",
+      "It draws with the symbol library and the fixture types already on the plan. To use one of your own symbols, place it on the plan once first.",
+      "An AI tool connected to AdamRMS, such as Claude, can do the same, and can also look at a picture of the plan to check its work.",
+      "If the plan is open here while it's changed, go back to the list and open it again to see the changes.",
+    ],
+  },
+  {
     id: "saving",
     title: "Saving, undo and printing",
     body: [
