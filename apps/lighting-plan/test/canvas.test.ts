@@ -36,7 +36,13 @@ import { commit, redo, startHistory, undo } from "../src/canvas/history";
 import { fixturePlace, positionsById, sheet } from "../src/canvas/layout";
 import { drawnBox, fitSheet, outsideBorder } from "../src/canvas/fit";
 import { titleBlockPaperSize } from "../src/canvas/Sheet";
-import { planTexts, positionNames } from "../src/canvas/texts";
+import {
+  noteBox,
+  planTexts,
+  positionNames,
+  textLines,
+  textWidth,
+} from "../src/canvas/texts";
 import { movedLabels } from "../src/canvas/labelPlaces";
 
 /** A 10 m bar at y = 2000 with two lights on it, and a free light. */
@@ -835,5 +841,49 @@ describe("a number that would hide a small symbol", () => {
     const plan = boom(LED, 2.5);
     plan.fixtures[0].labelOffsets = { channel: { x: 5, y: 5 } };
     expect(movedLabels(plan, "scaled").has("f0")).toBe(false);
+  });
+});
+
+describe("a note's background", () => {
+  const note = {
+    at: { x: 1000, y: 2000 },
+    text: "35\n36",
+    sizePaperMm: 2,
+    bold: false,
+    rotation: 0,
+    align: "right" as const,
+  };
+
+  it("covers every line of the text, and a little more", () => {
+    // At 1:50 the text is 100 mm high, two digits are 111.2 mm wide and the box reaches 15 mm past.
+    const [a, , c] = noteBox(note, 50);
+    expect(c.x).toBeCloseTo(1015);
+    expect(a.x).toBeCloseTo(1000 - 111.2 - 15);
+    expect(c.y - a.y).toBeCloseTo(2 * 120 + 30);
+    expect((a.y + c.y) / 2).toBeCloseTo(2000);
+  });
+
+  it("turns with the note", () => {
+    const [a, b] = noteBox({ ...note, rotation: 90 }, 50);
+    expect(a.x).toBeCloseTo(b.x);
+    expect(b.y - a.y).toBeCloseTo(111.2 + 30);
+  });
+
+  it("reads lines broken the way text from elsewhere breaks them", () => {
+    expect(textLines("a\u2028b\r\nc\nd")).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("measures text by each character's own width", () => {
+    expect(textWidth("29 30", 10)).toBeCloseTo(4 * 5.56 + 2.78);
+    expect(textWidth("IND", 10)).toBeCloseTo(2.78 + 7.22 + 7.22);
+  });
+
+  it("is none for a note saved before notes had one", () => {
+    const plan = newPlan("Old");
+    const saved = {
+      ...plan,
+      notes: [{ id: "n", layerId: plan.layers[0].id, at: note.at, text: "x" }],
+    };
+    expect(planDocumentSchema.parse(saved).notes[0].background).toBeNull();
   });
 });

@@ -372,6 +372,8 @@ export const noteSchema = z.object({
   rotation: degrees,
   align: z.enum(["left", "centre", "right"]).default("left"),
   colour: z.string().max(32).default("#000000"),
+  /** A CSS colour that fills a box behind the text, such as black behind white text. Null for none. */
+  background: z.string().max(32).nullable().default(null),
 });
 
 /**

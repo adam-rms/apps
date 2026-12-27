@@ -1806,6 +1806,17 @@ function NoteFields({
           onChangeEnd={(colour) => set({ colour }, "Set colour")}
         />
       </Group>
+      <ColorInput
+        label="Background"
+        description="A filled box behind the text. Clear it for none."
+        placeholder="None"
+        size="xs"
+        disabled={readOnly}
+        value={first.background ?? ""}
+        onChangeEnd={(background) =>
+          set({ background: background || null }, "Set background")
+        }
+      />
       <Group gap="md">
         <Checkbox
           size="xs"

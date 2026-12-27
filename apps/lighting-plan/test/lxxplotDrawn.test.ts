@@ -247,3 +247,81 @@ describe("importing what the file drew", () => {
     expect(importLxxplot(source).plan.page.marginPaperMm).toBeLessThan(10);
   });
 });
+
+describe("text on a filled box", () => {
+  // A text box 4 points wide at the page's left edge, 10 points down, as the example has one.
+  const text = (written: string, more = "") =>
+    importLxxplot(
+      source.replace(
+        "<class>LXHologram</class>",
+        `<class>LXTextfield</class>\n<text>${written}</text>\n<align>1</align>\n<font_name>Helvetica</font_name>\n<font_size>10.000000</font_size>\n<stColor>1.000000 , 1.000000 , 1.000000 , 1.000000</stColor>\n${more}`,
+      ),
+    ).plan;
+  const filled = (colour: string) =>
+    `<drawFl>y</drawFl>\n<flColor>${colour} , 1.000000</flColor>`;
+
+  it("keeps the box's colour as the note's background", () => {
+    const plan = text("22", filled("0.501967 , 0.000000 , 1.000000"));
+    expect(plan.notes[0]).toMatchObject({
+      text: "22",
+      colour: "#ffffff",
+      background: "#8000ff",
+    });
+    // Nothing else is drawn for it: the background is the note's own.
+    expect(plan.shapes).toHaveLength(text("22").shapes.length);
+  });
+
+  it("doesn't take the file's usual white box, or no box, for a background", () => {
+    expect(
+      text("22", filled("1.000000 , 1.000000 , 1.000000")).notes[0].background,
+    ).toBeNull();
+    expect(text("22").notes[0].background).toBeNull();
+  });
+
+  it("breaks lines where the file does, and drops the empty ones at each end", () => {
+    expect(text("\n35\u202836\n").notes[0].text).toBe("35\n36");
+  });
+
+  it("draws a box much bigger than its words as a rectangle with the note on it", () => {
+    const box = source.replace(
+      "<class>LXHologram</class>",
+      `<class>LXTextfield</class>\n<brectx>100.000000</brectx>\n<brecty>100.000000</brecty>\n<brectw>90.000000</brectw>\n<brecth>20.000000</brecth>\n<text>Row J</text>\n<align>1</align>\n<font_name>Helvetica</font_name>\n<font_size>12.000000</font_size>\n${filled("0.000000 , 0.000000 , 0.000000")}`,
+    );
+    const before = importLxxplot(source).plan.shapes.length;
+    const plan = importLxxplot(box).plan;
+    const note = plan.notes.find((each) => each.text === "Row J")!;
+    expect(note).toMatchObject({ background: null, align: "right" });
+    expect(note.groupId).not.toBeNull();
+    expect(plan.shapes).toHaveLength(before + 1);
+    const bar = plan.shapes.find((shape) => shape.groupId === note.groupId)!;
+    expect(bar).toMatchObject({ kind: "rectangle", fill: "#000000" });
+    expect(bar.kind === "rectangle" && bar.widthMm).toBeCloseTo(
+      (90 / 56.6929) * 1000,
+      0,
+    );
+  });
+});
+
+describe("a picture the file also keeps as a PDF", () => {
+  const withPdf = source.replace(
+    "<img_data_type>",
+    "<pdf>JVBERi0x\nLjQK</pdf>\n<img_data_type>",
+  );
+
+  it("hands the PDF back too, so a sharper picture can be made from it", () => {
+    expect(importLxxplot(source).pendingBackdrops[0].pdfBase64).toBeUndefined();
+    expect(importLxxplot(withPdf).pendingBackdrops[0].pdfBase64).toBe(
+      "JVBERi0xLjQK",
+    );
+  });
+
+  it("keeps to the file's picture when only part of it is shown", () => {
+    const cropped = withPdf.replace(
+      "<img_data_type>",
+      "<srect_x>10.000000</srect_x>\n<srect_y>10.000000</srect_y>\n<srect_w>50.000000</srect_w>\n<srect_h>50.000000</srect_h>\n<img_data_type>",
+    );
+    expect(
+      importLxxplot(cropped).pendingBackdrops[0].pdfBase64,
+    ).toBeUndefined();
+  });
+});
