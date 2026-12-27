@@ -85,7 +85,8 @@ import { commit, redo, startHistory, undo, type History } from "./history";
 import { Inspector } from "./Inspector";
 import { distance } from "./geometry";
 import { sheet, type Layout } from "./layout";
-import { FIT_PAPER, allSheets, planPdf, download } from "./pdf";
+import { FIT_PAPER, allSheets, planPdf, tiledPdf, download } from "./pdf";
+import { tiling } from "./tiles";
 import { pdfPagePicture } from "./pdfPicture";
 
 const TOOLS: {
@@ -707,16 +708,24 @@ export function Editor({
 
   const sheetNumber =
     sheetCount > 1 ? `${sheetIndex + 2} of ${sheetCount}` : undefined;
-  const exportPdf = async (fitTo?: keyof typeof FIT_PAPER, every = false) => {
+  const pagesOn = (paper: keyof typeof FIT_PAPER) =>
+    tiling(plan.page.widthPaperMm, plan.page.heightPaperMm, FIT_PAPER[paper])
+      .tiles.length;
+  const exportPdf = async (
+    fitTo?: keyof typeof FIT_PAPER,
+    every = false,
+    tiled = false,
+  ) => {
     setExporting(true);
     try {
+      const sheets = every
+        ? allSheets(stored)
+        : [{ plan, layout, number: sheetNumber }];
       download(
-        await planPdf(
-          every ? allSheets(stored) : [{ plan, layout, number: sheetNumber }],
-          images,
-          fitTo,
-        ),
-        `${plan.name}${fitTo ? ` ${fitTo}` : ""}.pdf`,
+        tiled && fitTo
+          ? await tiledPdf(sheets, fitTo, images)
+          : await planPdf(sheets, images, fitTo),
+        `${plan.name}${fitTo ? ` ${fitTo}` : ""}${tiled ? " pages" : ""}.pdf`,
         "application/pdf",
       );
     } catch (error) {
@@ -1204,6 +1213,13 @@ export function Editor({
                   Export all {sheetCount} sheets
                 </Menu.Item>
               )}
+              <Menu.Label>At scale, across pages to tape together</Menu.Label>
+              <Menu.Item onClick={() => exportPdf("A4", false, true)}>
+                Export across {pagesOn("A4")} A4 pages
+              </Menu.Item>
+              <Menu.Item onClick={() => exportPdf("A3", false, true)}>
+                Export across {pagesOn("A3")} A3 pages
+              </Menu.Item>
               <Menu.Label>Not at scale, for a desk printer</Menu.Label>
               <Menu.Item onClick={() => exportPdf("A4")}>
                 Export fitted to A4
