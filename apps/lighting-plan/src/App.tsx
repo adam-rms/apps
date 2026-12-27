@@ -444,12 +444,11 @@ export default function App() {
               data-autofocus
               maxLength={200}
               value={renaming?.name ?? ""}
-              onChange={(event) =>
-                setRenaming(
-                  (current) =>
-                    current && { ...current, name: event.currentTarget.value },
-                )
-              }
+              onChange={(event) => {
+                // Read now: the event's target is gone by the time React runs the update.
+                const name = event.currentTarget.value;
+                setRenaming((current) => current && { ...current, name });
+              }}
             />
             <Group justify="flex-end">
               <Button variant="default" onClick={() => setRenaming(null)}>
