@@ -234,7 +234,16 @@ describe("reports", () => {
     expect(
       report.sections[0].rows.find((row) => row[0] === "Profile 26°"),
     ).toEqual(["Profile 26°", "Acme", "3", "1", "4", "3000", "25.6"]);
-    expect(report.footer).toEqual(["Total", "", "7", "1", "8", "4560", "46.6"]);
+    // The hazer has no wattage or weight, so the totals are the least they can be.
+    expect(report.footer).toEqual([
+      "Total",
+      "",
+      "7",
+      "1",
+      "8",
+      "At least 4560 (1 not known)",
+      "At least 46.6 (1 not known)",
+    ]);
   });
 
   it("adds up the load on each circuit", () => {
@@ -296,6 +305,48 @@ describe("reports", () => {
     expect(report.sections[0].rows[2][0]).toBe("No position");
   });
 
+  it("never counts a fixture with no weight or wattage as nothing", () => {
+    const plan = rig();
+    plan.fixtures.find((f) => f.id === "h")!.positionId = "lx2";
+    plan.positions[1].safeWorkingLoadKg = 100;
+    const summary = buildReport(plan, "position-summary");
+    expect(summary.sections[0].rows[1]).toEqual([
+      "LX 2",
+      "",
+      "4",
+      "At least 21 (1 not known)",
+      "100",
+      "Not known",
+      "At least 1560 (1 not known)",
+    ]);
+    expect(summary.footer!.slice(3)).toEqual([
+      "At least 46.6 (1 not known)",
+      "",
+      "",
+      "At least 4560 (1 not known)",
+    ]);
+    // The known weight alone is over 20 kg, so it still says so.
+    plan.positions[1].safeWorkingLoadKg = 20;
+    expect(buildReport(plan, "position-summary").sections[0].rows[1][5]).toBe(
+      "Over",
+    );
+
+    const equipment = buildReport(plan, "equipment-list");
+    expect(
+      equipment.sections[0].rows.find((row) => row[0] === "Hazer")!.slice(5),
+    ).toEqual(["Not known", "Not known"]);
+    expect(equipment.footer!.slice(5)).toEqual([
+      "At least 4560 (1 not known)",
+      "At least 46.6 (1 not known)",
+    ]);
+
+    plan.fixtures.find((f) => f.id === "h")!.circuit = "A1";
+    const circuits = buildReport(plan, "circuit-schedule");
+    expect(circuits.sections[0].footer!.at(-1)).toBe(
+      "At least 1500 (1 not known)",
+    );
+  });
+
   it("lists the patch with each fixture's address count", () => {
     const report = buildReport(rig(), "patch");
     expect(
@@ -324,7 +375,13 @@ describe("reports", () => {
     ]);
     expect(report.sections[0].rows).toEqual([["11", "L2", "1200"]]);
     expect(report.sections[3].footer).toEqual(["4 fixtures", "", "3000"]);
-    expect(report.footer).toEqual(["8 fixtures", "", "4560"]);
+    // The hazer has no wattage, so the totals it's in are the least they can be.
+    expect(report.sections[1].footer).toEqual(["1 fixture", "", "Not known"]);
+    expect(report.footer).toEqual([
+      "8 fixtures",
+      "",
+      "At least 4560 (1 not known)",
+    ]);
   });
 
   it("drops anything that isn't a layout when reading saved layouts", () => {
@@ -523,6 +580,57 @@ describe("checks", () => {
     const kinds = checkPlan(rig()).map((issue) => issue.kind);
     // LX 1 is over its load, the hazer is on no position and LX 2 has no unit numbers.
     expect(kinds).toEqual(["OVER_LOAD", "NO_POSITION", "NO_UNIT"]);
+  });
+
+  // The hazer's type has no weight or wattage.
+  const hazerOn = (positionId: string, safeWorkingLoadKg: number) => {
+    const plan = rig();
+    plan.fixtures.find((f) => f.id === "h")!.positionId = positionId;
+    plan.positions.find((p) => p.id === positionId)!.safeWorkingLoadKg =
+      safeWorkingLoadKg;
+    return plan;
+  };
+  const loadIssues = (plan: PlanDocument, position: string) =>
+    checkPlan(plan).filter(
+      (issue) =>
+        ["OVER_LOAD", "WEIGHT_UNKNOWN"].includes(issue.kind) &&
+        issue.message.startsWith(position),
+    );
+
+  it("doesn't pass a position's load while a fixture on it has no weight", () => {
+    // LX 2 carries 21 kg that is known, under its 100 kg, and a hazer of no known weight.
+    expect(loadIssues(hazerOn("lx2", 100), "LX 2")).toEqual([
+      {
+        kind: "WEIGHT_UNKNOWN",
+        level: "problem",
+        message:
+          "LX 2 can't be checked against its safe working load of 100 kg: 1 fixture on it has no weight. The rest weigh 21 kg. Give each fixture type a weight.",
+        fixtureIds: ["h"],
+      },
+    ]);
+  });
+
+  it("still says a position is over when the known weight alone is", () => {
+    const [issue, ...others] = loadIssues(hazerOn("lx1", 20), "LX 1");
+    expect(others).toEqual([]);
+    expect(issue.kind).toBe("OVER_LOAD");
+    expect(issue.message).toBe(
+      "LX 1 carries at least 25.6 kg of fixtures, and 1 fixture on it has no weight. Its safe working load is 20 kg.",
+    );
+  });
+
+  it("counts a fixture whose type is lost as having no weight", () => {
+    const plan = hazerOn("lx2", 100);
+    plan.fixtureTypes = plan.fixtureTypes.filter((t) => t.id !== "hazer");
+    expect(loadIssues(plan, "LX 2").map((issue) => issue.kind)).toEqual([
+      "WEIGHT_UNKNOWN",
+    ]);
+  });
+
+  it("says nothing about weight on a position with no safe working load", () => {
+    const plan = hazerOn("lx2", 100);
+    plan.positions[1].safeWorkingLoadKg = null;
+    expect(loadIssues(plan, "LX 2")).toEqual([]);
   });
 
   it("flags shared channels, overlapping addresses and a universe that overflows", () => {

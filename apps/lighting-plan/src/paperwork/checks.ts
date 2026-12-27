@@ -1,6 +1,14 @@
 // Checks on a plan's numbering and patch: what would trip someone up at the fit-up.
 import type { PlanDocument } from "../model";
-import { cellRows, footprint, planRows, universeOf, type Row } from "./rows";
+import {
+  cellRows,
+  footprint,
+  planRows,
+  rowWeight,
+  tally,
+  universeOf,
+  type Row,
+} from "./rows";
 
 export interface Issue {
   kind:
@@ -15,6 +23,7 @@ export interface Issue {
     | "NO_POSITION"
     | "NO_TYPE"
     | "OVER_LOAD"
+    | "WEIGHT_UNKNOWN"
     | "TEXT_TOO_SMALL"
     | "TEXT_OVERLAP"
     | "TEXT_OFF_SHEET"
@@ -213,16 +222,25 @@ export function checkPlan(plan: PlanDocument): Issue[] {
   for (const position of plan.positions) {
     if (position.safeWorkingLoadKg === null) continue;
     const hung = rows.filter((row) => row.position === position);
-    const weight = hung.reduce(
-      (sum, row) => sum + (row.type?.weightKg ?? 0),
-      0,
-    );
-    if (weight > position.safeWorkingLoadKg)
+    // A fixture with no weight is never counted as weighing nothing. The known weight alone can
+    // be over the load. Under it, the position can't be checked until every fixture has a weight.
+    const weight = tally(hung, rowWeight);
+    const unweighed = `${weight.unknown} ${weight.unknown === 1 ? "fixture on it has" : "fixtures on it have"} no weight`;
+    if (weight.known > position.safeWorkingLoadKg)
       issues.push({
         kind: "OVER_LOAD",
         level: "problem",
-        message: `${position.name} carries ${round(weight)} kg of fixtures. Its safe working load is ${position.safeWorkingLoadKg} kg.`,
+        message: weight.unknown
+          ? `${position.name} carries at least ${weight.known} kg of fixtures, and ${unweighed}. Its safe working load is ${position.safeWorkingLoadKg} kg.`
+          : `${position.name} carries ${weight.known} kg of fixtures. Its safe working load is ${position.safeWorkingLoadKg} kg.`,
         fixtureIds: ids(hung),
+      });
+    else if (weight.unknown)
+      issues.push({
+        kind: "WEIGHT_UNKNOWN",
+        level: "problem",
+        message: `${position.name} can't be checked against its safe working load of ${position.safeWorkingLoadKg} kg: ${unweighed}. The rest weigh ${weight.known} kg. Give each fixture type a weight.`,
+        fixtureIds: ids(hung.filter((row) => rowWeight(row) === null)),
       });
   }
 
