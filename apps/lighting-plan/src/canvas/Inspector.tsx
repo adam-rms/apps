@@ -230,6 +230,8 @@ export interface InspectorProps {
   onDelete: () => void;
   /** Starts measuring a backdrop between two points, to set its scale. */
   onScaleBackdrop: (id: string) => void;
+  /** Starts one of the organisation's own symbols from the shapes selected, when that can be done. */
+  onSaveAsSymbol?: () => void;
   /** The layer new things go on. */
   layerId: string;
   onLayer: (id: string) => void;
@@ -412,6 +414,7 @@ function Layers({
 function Selected(props: InspectorProps) {
   const { plan, layout, selection, onChange, onDuplicate, onDelete, readOnly } =
     props;
+  const { onSaveAsSymbol } = props;
   const chosen = new Set(selection);
   const fixtures = plan.fixtures.filter((f) => chosen.has(f.id));
   const positions = plan.positions.filter((p) => chosen.has(p.id));
@@ -582,6 +585,21 @@ function Selected(props: InspectorProps) {
             >
               Ungroup
             </Button>
+            {onSaveAsSymbol && (
+              <Tooltip
+                label="Makes a symbol from the lines, rectangles and ellipses selected, for every plan in the organisation. Draw it at full size, with its front upstage."
+                multiline
+                maw={260}
+              >
+                <Button
+                  size="compact-xs"
+                  variant="default"
+                  onClick={onSaveAsSymbol}
+                >
+                  Save as symbol
+                </Button>
+              </Tooltip>
+            )}
           </Group>
           <Select
             label="Layer"

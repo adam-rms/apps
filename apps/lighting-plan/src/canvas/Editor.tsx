@@ -34,6 +34,7 @@ import {
   IconLine,
   IconMaximize,
   IconPackages,
+  IconIcons,
   IconPhoto,
   IconPlus,
   IconPointer,
@@ -71,6 +72,19 @@ import {
   fixtureTypeFromLibrary,
   searchLibrary,
 } from "../symbols";
+import {
+  OWN_PREFIX,
+  OwnSymbols,
+  draftSymbol,
+  drawableShapes,
+  fixtureTypeFromOwn,
+  loadOwnSymbols,
+  searchOwnSymbols,
+  symbolFromShapes,
+  type OwnSymbol,
+  type StoredSymbol,
+  type SymbolDraft,
+} from "../ownSymbols";
 import { Canvas, type Tool } from "./Canvas";
 import {
   copyItems,
@@ -342,6 +356,42 @@ export function Editor({
     setTypeId(type.id);
   };
 
+  /**
+   * Makes one of the organisation's own symbols the one to place. A plan that already has it
+   * takes its drawing as it is now, so a change to the symbol reaches the plan when it's chosen.
+   */
+  const chooseOwn = (symbol: OwnSymbol) => {
+    const key = OWN_PREFIX + symbol.id;
+    const existing = plan.fixtureTypes.find((type) => type.symbol.key === key);
+    const fresh = fixtureTypeFromOwn(symbol, existing?.id ?? uid());
+    if (!existing)
+      change({ ...plan, fixtureTypes: [...plan.fixtureTypes, fresh] });
+    else if (
+      existing.symbol.path !== fresh.symbol.path ||
+      existing.symbol.detailPath !== fresh.symbol.detailPath
+    )
+      change({
+        ...plan,
+        fixtureTypes: plan.fixtureTypes.map((type) =>
+          type === existing ? { ...type, symbol: fresh.symbol } : type,
+        ),
+      });
+    setTypeId(fresh.id);
+    setTool("fixture");
+  };
+
+  /** Starts a symbol from the shapes that are selected, for the member to name and size. */
+  const saveAsSymbol = () => {
+    try {
+      const paths = symbolFromShapes(
+        plan.shapes.filter((shape) => chosen.includes(shape.id)),
+      );
+      setSymbolsOpen({ starting: draftSymbol(paths) });
+    } catch (error) {
+      notifications.show({ color: "red", message: errorMessage(error) });
+    }
+  };
+
   const pickTool = (next: Tool) => {
     if (next === "fixture" && !plan.fixtureTypes.some((t) => t.id === typeId)) {
       // Nothing chosen yet: start with one of the plan's types, or the library's first.
@@ -436,6 +486,17 @@ export function Editor({
 
   // --- The fixture picker, paperwork and equipment ---
 
+  const appStorage = adamrms().context.storage.app;
+  const [ownSymbols, setOwnSymbols] = useState<StoredSymbol[]>([]);
+  /** Whether the organisation's symbols are open, and a symbol just drawn to save there. */
+  const [symbolsOpen, setSymbolsOpen] = useState<{
+    starting: SymbolDraft | null;
+  } | null>(null);
+  useEffect(() => {
+    if (appStorage === "none") return;
+    loadOwnSymbols().then(setOwnSymbols, () => undefined);
+  }, [appStorage]);
+
   const typeChoices = useMemo(() => {
     const onPlan = new Set(plan.fixtureTypes.map((type) => type.symbol.key));
     return [
@@ -445,6 +506,19 @@ export function Editor({
           value: type.id,
           label: type.name,
         })),
+      },
+      {
+        group: "Your symbols",
+        items: ownSymbols
+          .filter(({ symbol }) => !onPlan.has(OWN_PREFIX + symbol.id))
+          .map(({ symbol }) => ({
+            value: OWN_PREFIX + symbol.id,
+            label:
+              symbol.manufacturer &&
+              !symbol.name.startsWith(symbol.manufacturer)
+                ? `${symbol.manufacturer} ${symbol.name}`
+                : symbol.name,
+          })),
       },
       {
         group: "Library",
@@ -459,19 +533,38 @@ export function Editor({
         })),
       },
     ];
-  }, [plan.fixtureTypes]);
+  }, [plan.fixtureTypes, ownSymbols]);
 
   // The library is searched by its own names and nicknames, best match first.
   const searchTypes = (search: string) => {
     const text = search.trim().toLowerCase();
     if (!text) return typeChoices;
     const found = searchLibrary(text, 50).map((f) => LIBRARY + f.key);
-    const [onPlan, library] = typeChoices;
+    const [onPlan, own, library] = typeChoices;
+    const ownFound = searchOwnSymbols(
+      ownSymbols.map((stored) => stored.symbol),
+      text,
+    ).map((symbol) => OWN_PREFIX + symbol.id);
+    // A type on the plan that came from one of the organisation's symbols is found by that
+    // symbol's other names too.
+    const ownOnPlan = new Set(
+      plan.fixtureTypes
+        .filter((type) => ownFound.includes(type.symbol.key ?? ""))
+        .map((type) => type.id),
+    );
     return [
       {
         ...onPlan,
-        items: onPlan.items.filter((item) =>
-          item.label.toLowerCase().includes(text),
+        items: onPlan.items.filter(
+          (item) =>
+            item.label.toLowerCase().includes(text) ||
+            ownOnPlan.has(item.value),
+        ),
+      },
+      {
+        ...own,
+        items: ownFound.flatMap(
+          (value) => own.items.find((item) => item.value === value) ?? [],
         ),
       },
       {
@@ -494,7 +587,6 @@ export function Editor({
 
   const [layouts, setLayouts] = useState<ReportLayout[]>([]);
   const layoutsVersion = useRef<number | null>(null);
-  const appStorage = adamrms().context.storage.app;
   useEffect(() => {
     if (appStorage === "none") return;
     adamrms()
@@ -800,6 +892,10 @@ export function Editor({
               filter={({ search }) => searchTypes(search)}
               value={typeId}
               onChange={(value) => {
+                const own = ownSymbols.find(
+                  ({ symbol }) => OWN_PREFIX + symbol.id === value,
+                );
+                if (own) return chooseOwn(own.symbol);
                 if (value?.startsWith(LIBRARY))
                   chooseFromLibrary(value.slice(LIBRARY.length));
                 else setTypeId(value);
@@ -1176,6 +1272,21 @@ export function Editor({
             Equipment
           </Button>
         </Tip>
+        {appStorage !== "none" && (
+          <Tip
+            label="Your symbols"
+            help="Symbols your organisation has made, shared by all its plans. Import one from an SVG file, or change one's size and name."
+          >
+            <Button
+              variant="default"
+              leftSection={<IconIcons size={16} />}
+              onClick={() => setSymbolsOpen({ starting: null })}
+              style={{ flexShrink: 0 }}
+            >
+              Symbols
+            </Button>
+          </Tip>
+        )}
         <Button.Group style={{ flexShrink: 0 }}>
           <Tip {...BUTTON_TIPS.pdf}>
             <Button
@@ -1318,6 +1429,13 @@ export function Editor({
               setScaling({ id, lengthMm: "" });
               setTool("measure");
             }}
+            onSaveAsSymbol={
+              appStorage === "read-write" &&
+              drawableShapes(plan.shapes.filter((s) => chosen.includes(s.id)))
+                .length
+                ? saveAsSymbol
+                : undefined
+            }
             layerId={layerId}
             onLayer={setLayerId}
             readOnly={readOnly}
@@ -1376,6 +1494,15 @@ export function Editor({
           />
         </Box>
       )}
+      <OwnSymbols
+        opened={symbolsOpen !== null}
+        onClose={() => setSymbolsOpen(null)}
+        symbols={ownSymbols}
+        onSymbolsChange={setOwnSymbols}
+        canChange={appStorage === "read-write"}
+        starting={symbolsOpen?.starting ?? null}
+        onUse={readOnly ? undefined : chooseOwn}
+      />
       <Modal
         opened={equipment}
         onClose={() => setEquipment(false)}
