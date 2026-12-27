@@ -29,16 +29,22 @@ import {
   IconHandStop,
   IconLine,
   IconMaximize,
+  IconPackages,
   IconPointer,
   IconRectangle,
   IconSettings,
+  IconTable,
   IconTypography,
   IconZoomIn,
   IconZoomOut,
 } from "@tabler/icons-react";
 import { AdamRMSError, adamrms, errorMessage } from "../bridge";
 import { savePlan, type LoadedPlan, type PlanFile } from "../data";
-import { uid, type PlanDocument, type Point } from "../model";
+import { noteSchema, uid, type PlanDocument, type Point } from "../model";
+import { EquipmentPanel } from "../adamrms";
+import { Paperwork } from "../paperwork/Paperwork";
+import { readLayouts, type ReportLayout } from "../paperwork/reports";
+import { SYMBOL_LIBRARY, fixtureTypeFromLibrary } from "../symbols";
 import { Canvas, type Tool } from "./Canvas";
 import {
   copyItems,
@@ -51,7 +57,6 @@ import {
 } from "./edit";
 import { commit, redo, startHistory, undo, type History } from "./history";
 import { planPdf, download } from "./pdf";
-import { starterType } from "./starter";
 import type { Layout } from "./layout";
 
 const TOOLS: {
@@ -83,6 +88,12 @@ const PAPER: Record<string, [number, number]> = {
   A3: [297, 420],
   A4: [210, 297],
 };
+
+/** Put before a library fixture's key in the fixture picker, to tell it from a plan's type. */
+const LIBRARY = "library:";
+
+/** The App's own value that holds the organisation's custom report layouts. */
+const LAYOUTS_KEY = "report-layouts";
 
 const typing = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
@@ -123,6 +134,8 @@ export function Editor({
   const [saveState, setSaveState] = useState<
     "saved" | "saving" | "unsaved" | "stopped"
   >("saved");
+  const [paperwork, setPaperwork] = useState(false);
+  const [equipment, setEquipment] = useState(false);
   const zoom = useRef<((factor: number) => void) | null>(null);
   const clip = useRef<Clip | null>(null);
 
@@ -200,17 +213,23 @@ export function Editor({
   };
   const step = gridMm || 10;
 
+  /** Makes a fixture type from the library the one to place, adding it to the plan if it's new. */
+  const chooseFromLibrary = (key: string) => {
+    const existing = plan.fixtureTypes.find((type) => type.symbol.key === key);
+    if (existing) return setTypeId(existing.id);
+    const fixture = SYMBOL_LIBRARY.find((f) => f.key === key);
+    if (!fixture) return;
+    const type = fixtureTypeFromLibrary(fixture, uid());
+    change({ ...plan, fixtureTypes: [...plan.fixtureTypes, type] });
+    setTypeId(type.id);
+  };
+
   const pickTool = (next: Tool) => {
-    if (next === "fixture" && !plan.fixtureTypes.length) {
-      // A plan with no fixture types gets a plain lantern to start with.
-      const type = starterType();
-      change({ ...plan, fixtureTypes: [type] });
-      setTypeId(type.id);
-    } else if (
-      next === "fixture" &&
-      !plan.fixtureTypes.some((t) => t.id === typeId)
-    )
-      setTypeId(plan.fixtureTypes[0].id);
+    if (next === "fixture" && !plan.fixtureTypes.some((t) => t.id === typeId)) {
+      // Nothing chosen yet: start with one of the plan's types, or the library's first.
+      if (plan.fixtureTypes.length) setTypeId(plan.fixtureTypes[0].id);
+      else chooseFromLibrary(SYMBOL_LIBRARY[0].key);
+    }
     setTool(next);
   };
 
@@ -295,6 +314,74 @@ export function Editor({
     return () => window.removeEventListener("keydown", onKey);
   });
 
+  // --- The fixture picker, paperwork and equipment ---
+
+  const typeChoices = useMemo(() => {
+    const onPlan = new Set(plan.fixtureTypes.map((type) => type.symbol.key));
+    return [
+      {
+        group: "On this plan",
+        items: plan.fixtureTypes.map((type) => ({
+          value: type.id,
+          label: type.name,
+        })),
+      },
+      {
+        group: "Library",
+        items: SYMBOL_LIBRARY.filter(
+          (f) => f.category !== "accessory" && !onPlan.has(f.key),
+        ).map((f) => ({
+          value: LIBRARY + f.key,
+          label: f.manufacturer ? `${f.manufacturer} ${f.name}` : f.name,
+        })),
+      },
+    ];
+  }, [plan.fixtureTypes]);
+
+  const fixtureIds = useMemo(
+    () => new Set(plan.fixtures.map((f) => f.id)),
+    [plan.fixtures],
+  );
+  const selectedFixtures = useMemo(
+    () => selection.filter((id) => fixtureIds.has(id)),
+    [selection, fixtureIds],
+  );
+
+  const [layouts, setLayouts] = useState<ReportLayout[]>([]);
+  const layoutsVersion = useRef<number | null>(null);
+  const appStorage = adamrms().context.storage.app;
+  useEffect(() => {
+    if (appStorage === "none") return;
+    adamrms()
+      .storage.app.get(LAYOUTS_KEY)
+      .then(
+        (stored) => {
+          layoutsVersion.current = stored.version;
+          setLayouts(readLayouts(stored.value));
+        },
+        () => undefined,
+      );
+  }, [appStorage]);
+  const saveLayouts = async (next: ReportLayout[]) => {
+    const before = layouts;
+    setLayouts(next);
+    try {
+      const { version } = await adamrms().storage.app.put(LAYOUTS_KEY, next, {
+        ifVersion: layoutsVersion.current,
+      });
+      layoutsVersion.current = version;
+    } catch (error) {
+      setLayouts(before);
+      notifications.show({
+        color: "red",
+        message:
+          error instanceof AdamRMSError && error.code === "CONFLICT"
+            ? "Someone else changed the custom reports. Reload the page, then try again."
+            : `Couldn't save the custom report. ${errorMessage(error)}`,
+      });
+    }
+  };
+
   // --- Notes ---
 
   const saveNote = () => {
@@ -313,20 +400,7 @@ export function Editor({
         ...plan,
         notes: [
           ...plan.notes,
-          {
-            id,
-            layerId,
-            groupId: null,
-            shownIn: "both",
-            at: note.at,
-            text,
-            sizePaperMm: 3,
-            bold: false,
-            italic: false,
-            rotation: 0,
-            align: "left",
-            colour: "#000000",
-          },
+          noteSchema.parse({ id, layerId, at: note.at, text }),
         ],
       });
       setSelection([id]);
@@ -425,15 +499,17 @@ export function Editor({
         {tool === "fixture" && (
           <Select
             aria-label="Fixture type"
-            w={200}
+            w={260}
             style={{ flexShrink: 0 }}
             allowDeselect={false}
-            data={plan.fixtureTypes.map((type) => ({
-              value: type.id,
-              label: type.name,
-            }))}
+            searchable
+            data={typeChoices}
             value={typeId}
-            onChange={setTypeId}
+            onChange={(value) => {
+              if (value?.startsWith(LIBRARY))
+                chooseFromLibrary(value.slice(LIBRARY.length));
+              else setTypeId(value);
+            }}
           />
         )}
         {!readOnly && (
@@ -619,6 +695,23 @@ export function Editor({
           </Popover>
         )}
         <Button
+          variant={paperwork ? "light" : "default"}
+          leftSection={<IconTable size={16} />}
+          aria-pressed={paperwork}
+          onClick={() => setPaperwork((shown) => !shown)}
+          style={{ flexShrink: 0 }}
+        >
+          Paperwork
+        </Button>
+        <Button
+          variant="default"
+          leftSection={<IconPackages size={16} />}
+          onClick={() => setEquipment(true)}
+          style={{ flexShrink: 0 }}
+        >
+          Equipment
+        </Button>
+        <Button
           variant="default"
           leftSection={<IconFileTypePdf size={16} />}
           loading={exporting}
@@ -649,6 +742,41 @@ export function Editor({
           zoomRef={zoom}
         />
       </Box>
+      {paperwork && (
+        <Box
+          style={{
+            height: "45%",
+            flexShrink: 0,
+            overflow: "auto",
+            borderTop: "1px solid var(--mantine-color-default-border)",
+          }}
+        >
+          <Paperwork
+            plan={plan}
+            onChange={change}
+            selectedIds={selectedFixtures}
+            onSelect={setSelection}
+            readOnly={readOnly}
+            layouts={layouts}
+            onLayoutsChange={
+              appStorage === "read-write" ? saveLayouts : undefined
+            }
+          />
+        </Box>
+      )}
+      <Modal
+        opened={equipment}
+        onClose={() => setEquipment(false)}
+        title="Equipment"
+        size="60rem"
+      >
+        {equipment && (
+          <EquipmentPanel
+            plan={plan}
+            onChange={readOnly ? undefined : change}
+          />
+        )}
+      </Modal>
       <Modal
         opened={note !== null}
         onClose={() => setNote(null)}

@@ -273,12 +273,12 @@ const FixtureView = memo(function FixtureView({
       <use
         href={`#${symbolId}`}
         transform={`translate(${x} ${y}) rotate(${rotation})`}
-        fill="#ffffff"
+        fill={fixture.fill ?? "#ffffff"}
         stroke={colour}
       />
       {type?.labels.map((slot) => {
         const text = labelText(fixture, slot.field);
-        if (!text) return null;
+        if (!text || fixture.hiddenLabels.includes(slot.field)) return null;
         const offset = fixture.labelOffsets[slot.field] ?? slot.offset;
         const where = add(at, rotate(offset, rotation));
         const size = slot.sizePaperMm * look.scale;

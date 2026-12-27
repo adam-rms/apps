@@ -14,7 +14,14 @@ import {
   useRef,
   useState,
 } from "react";
-import { uid, type PlanDocument, type Point } from "../model";
+import {
+  fixtureSchema,
+  positionSchema,
+  shapeSchema,
+  uid,
+  type PlanDocument,
+  type Point,
+} from "../model";
 import {
   moveItems,
   nearestPosition,
@@ -358,21 +365,16 @@ export function Canvas({
       const hung = nearestPosition(plan, at, layout, SNAP_PX / current().k);
       const point = hung && !e.altKey ? hung.on.point : snap(at, e);
       const id = uid();
-      // Parsed by the schema's defaults when it's saved; the fields a fixture must have are here.
-      const fixture = {
-        ...blankFixture,
+      const fixture = fixtureSchema.parse({
         id,
         layerId,
         typeId,
         positionId: hung && !e.altKey ? hung.position.id : null,
         at: point,
-        schematic: null as null | { at: Point; rotation: number },
-      };
-      if (layout === "schematic") {
         // Placed by hand in the schematic layout: that's its place there, and its real place
         // starts the same until it's moved in the scaled one.
-        fixture.schematic = { at: point, rotation: 0 };
-      }
+        schematic: layout === "schematic" ? { at: point, rotation: 0 } : null,
+      });
       onChange(
         { ...plan, fixtures: [...plan.fixtures, fixture] },
         "Add fixture",
@@ -736,34 +738,6 @@ const rectOf = (box: Box) => ({
   height: box.y1 - box.y0,
 });
 
-/** A fixture with nothing filled in. The canvas sets where it is and what it is. */
-const blankFixture = {
-  groupId: null,
-  z: null,
-  rotation: 0,
-  focus: null,
-  inUse: true,
-  labelOffsets: {},
-  unit: "",
-  channel: "",
-  dimmer: "",
-  universe: null,
-  address: null,
-  mode: "",
-  circuit: "",
-  colour: "",
-  frost: "",
-  gobo: "",
-  purpose: "",
-  focusNote: "",
-  accessories: [],
-  notes: "",
-  custom: {},
-  assetUuid: null,
-};
-
-const blankStroke = { colour: "#000000", widthPaperMm: 0.25, dashPaperMm: [] };
-
 /** Moves one point of a position's line or of a drawn line. */
 function movePoint(
   plan: PlanDocument,
@@ -802,7 +776,6 @@ function drawn(
 ): { plan: PlanDocument; id: string; label: string } | null {
   if (a.x === b.x && a.y === b.y) return null;
   const id = uid();
-  const common = { id, layerId, groupId: null };
   if (tool === "position")
     return {
       id,
@@ -811,64 +784,43 @@ function drawn(
         ...plan,
         positions: [
           ...plan.positions,
-          {
-            ...common,
+          positionSchema.parse({
+            id,
+            layerId,
             name: nextPositionName(plan),
             kind: "bar",
             path: [a, b],
-            schematic: null,
-            z: null,
-            widthMm: 48,
-            stroke: blankStroke,
-            nameShown: "start",
-            numberedFrom: "start",
-            safeWorkingLoadKg: null,
-            notes: "",
-          },
+          }),
         ],
       },
     };
-  const shape = {
-    ...common,
-    shownIn: "both" as const,
-    stroke: blankStroke,
-    fill: null,
-    opacity: 1,
-  };
   const centre = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
   const made =
     tool === "line"
-      ? {
-          ...shape,
-          kind: "polyline" as const,
-          points: [a, b],
-          closed: false,
-          arrows: "none" as const,
-        }
+      ? { kind: "polyline", points: [a, b] }
       : tool === "rectangle"
         ? {
-            ...shape,
-            kind: "rectangle" as const,
+            kind: "rectangle",
             at: centre,
             widthMm: Math.abs(b.x - a.x),
             heightMm: Math.abs(b.y - a.y),
-            rotation: 0,
           }
         : tool === "ellipse"
           ? {
-              ...shape,
-              kind: "ellipse" as const,
+              kind: "ellipse",
               at: centre,
               radiusXMm: Math.abs(b.x - a.x) / 2,
               radiusYMm: Math.abs(b.y - a.y) / 2,
-              rotation: 0,
             }
           : null;
   if (!made) return null;
   return {
     id,
     label: "Add shape",
-    plan: { ...plan, shapes: [...plan.shapes, made] },
+    plan: {
+      ...plan,
+      shapes: [...plan.shapes, shapeSchema.parse({ id, layerId, ...made })],
+    },
   };
 }
 
