@@ -26,7 +26,12 @@ async function freeagent(method, path, body) {
   if (response.headers.get("x-adamrms-egress") === "refused")
     throw new Error(data.error.message);
   if (!response.ok) {
-    const errors = [data?.errors ?? []].flat().map((error) => error.message);
+    // FreeAgent answers with a list of { message }, or with { error: { message } }.
+    const errors = [data?.errors ?? []]
+      .flat()
+      .flatMap((entry) => entry?.error ?? entry)
+      .map((error) => error?.message)
+      .filter(Boolean);
     throw new Error(
       "FreeAgent refused the request (" +
         response.status +
@@ -50,6 +55,31 @@ function decimals(currency) {
 function major(minor, currency) {
   const places = decimals(currency);
   return Number((minor / 10 ** places).toFixed(places));
+}
+
+/** A total as the accounts gave it, in the smallest unit and without its sign. Null if there isn't one. */
+function minorTotal(total, currency) {
+  if (total === undefined || total === null || total === "") return null;
+  const amount = Number(total);
+  if (!Number.isFinite(amount)) return null;
+  return Math.abs(Math.round(amount * 10 ** decimals(currency)));
+}
+
+/**
+ * Both totals, if the accounts' total for a record isn't AdamRMS's. A credit note's amounts are
+ * negative in AdamRMS and positive in some accounts, so they're compared without their signs.
+ */
+function differingTotals(invoice, total) {
+  const service = minorTotal(total, invoice.currency);
+  if (service === null || typeof invoice.gross !== "number") return null;
+  const adamrms = Math.abs(invoice.gross);
+  return service === adamrms ? null : { service, adamrms };
+}
+
+function money(minor, currency) {
+  return new Intl.NumberFormat("en-GB", { style: "currency", currency }).format(
+    major(minor, currency),
+  );
 }
 
 function day(iso) {
@@ -166,26 +196,66 @@ async function sendToService(invoice, ctx) {
   });
   const apiUrl = created[kind].url;
   const id = apiUrl.split("/").pop();
-  if (ctx.settings.markAsSent)
-    await freeagent(
-      "PUT",
-      "/" + kind + "s/" + id + "/transitions/mark_as_sent",
-    );
-  return { id, url: site + "/" + kind + "s/" + id };
+  const total = created[kind].total_value;
+  const result = { id, url: site + "/" + kind + "s/" + id, total };
+  if (!ctx.settings.markAsSent) return result;
+  // FreeAgent leaves the tax off without an error when it doesn't charge it for the company.
+  // Such a record stays a draft, to be checked first.
+  if (differingTotals(invoice, total))
+    return {
+      ...result,
+      note: "It wasn't marked as sent, so it's a draft in FreeAgent until it's checked.",
+    };
+  await freeagent("PUT", "/" + kind + "s/" + id + "/transitions/mark_as_sent");
+  return result;
 }
 
 // --- The rest is the same in each accounting App (apps/xero, apps/quickbooks, apps/freeagent) ---
 
-/** Sends an issued invoice once, remembering where it went (or why it couldn't). */
-async function send(invoice, ctx) {
+/**
+ * Sends an issued invoice once, remembering where it went (or why it couldn't). A credit note
+ * waits for its invoice, unless `anyway` says to send it regardless.
+ */
+async function send(invoice, ctx, anyway = false) {
   const key = "invoice:" + invoice.uuid;
   const sent = await ctx.storage.get(key);
   if (sent?.id) return sent;
   try {
-    const result = {
-      ...(await sendToService(invoice, ctx)),
-      sentAt: new Date().toISOString(),
-    };
+    if (invoice.credits && !anyway) {
+      const credited = await ctx.storage.get("invoice:" + invoice.credits.uuid);
+      if (!credited?.id)
+        throw new Error(
+          (invoice.credits.number ?? "The invoice it credits") +
+            " isn't in " +
+            NAME +
+            ", so " +
+            invoice.number +
+            " wasn't sent. Send the invoice first, or choose Send to " +
+            NAME +
+            " to send the credit note anyway.",
+        );
+    }
+    const { total, ...record } = await sendToService(invoice, ctx);
+    const result = { ...record, sentAt: new Date().toISOString() };
+    // It's there, so it's kept as sent: sending it again would make a second one.
+    const totals = differingTotals(invoice, total);
+    if (totals) {
+      result.totals = {
+        ...totals,
+        currency: invoice.currency,
+        taxName: invoice.taxName,
+      };
+      console.warn(
+        NAME +
+          " has " +
+          invoice.number +
+          " as " +
+          money(totals.service, invoice.currency) +
+          ", but it's " +
+          money(totals.adamrms, invoice.currency) +
+          " in AdamRMS",
+      );
+    }
     await ctx.storage.put(key, result);
     console.log("Sent " + invoice.number + " to " + NAME);
     return result;
@@ -204,17 +274,33 @@ export async function onIssued(event, ctx) {
 
 export async function invoicePanel(event, ctx) {
   const sent = await ctx.storage.get("invoice:" + event.record.uuid);
-  if (sent?.id)
-    return {
-      type: "stack",
-      children: [
-        {
-          type: "keyValue",
-          items: [{ label: "Sent", value: sent.sentAt.slice(0, 10) }],
-        },
-        { type: "link", text: "Open in " + NAME, href: sent.url },
-      ],
-    };
+  if (sent?.id) {
+    const children = [
+      {
+        type: "keyValue",
+        items: [{ label: "Sent", value: sent.sentAt.slice(0, 10) }],
+      },
+    ];
+    if (sent.totals)
+      children.push({
+        type: "alert",
+        color: "yellow",
+        text:
+          NAME +
+          " has this as " +
+          money(sent.totals.service, sent.totals.currency) +
+          ", but it's " +
+          money(sent.totals.adamrms, sent.totals.currency) +
+          " in AdamRMS. Check the " +
+          sent.totals.taxName +
+          " settings in " +
+          NAME +
+          "." +
+          (sent.note ? " " + sent.note : ""),
+      });
+    children.push({ type: "link", text: "Open in " + NAME, href: sent.url });
+    return { type: "stack", children };
+  }
   const children = [];
   if (sent?.error)
     children.push({
@@ -242,6 +328,7 @@ export async function sendNow(event, ctx) {
       message:
         "Issue the invoice first. It's sent to " + NAME + " when it's issued.",
     };
-  await send(invoice, ctx);
+  // Someone chose to send it, so a credit note goes even if its invoice didn't.
+  await send(invoice, ctx, true);
   return { message: "Sent to " + NAME + "." };
 }

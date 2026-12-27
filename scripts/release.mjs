@@ -6,7 +6,8 @@
 //   npm run release -- --app xero  # one App
 //
 // Needs ADAMRMS_PUBLISH_TOKEN. ADAMRMS_URL defaults to production, https://adam-rms.com.
-// Run `npm run build` first: Apps with pages send their built files.
+// Run `npm run build` first: Apps with pages send their built files. An App's `logo` file
+// (app.json) is sent as its manifest's `logo`, a `data:` URL.
 //
 // Versions come from the commit: the major and minor from the App's package.json, and the patch is
 // the number of commits in this repository. AdamRMS skips a version whose content is the same as
@@ -22,7 +23,7 @@ import {
   readdirSync,
   statSync,
 } from "node:fs";
-import { join, relative } from "node:path";
+import { extname, join, relative } from "node:path";
 import { parseArgs } from "node:util";
 
 const { values: args } = parseArgs({
@@ -61,6 +62,23 @@ function pageFiles(dir) {
   return files;
 }
 
+const LOGO_TYPES = {
+  ".png": "png",
+  ".jpg": "jpeg",
+  ".jpeg": "jpeg",
+  ".webp": "webp",
+};
+
+/** An App's logo file as the manifest's `logo`: a base64 `data:` URL, at most 32 KB. */
+function logoUrl(path) {
+  const type = LOGO_TYPES[extname(path).toLowerCase()];
+  if (!type) throw new Error(`${path} isn't a PNG, JPEG or WebP image.`);
+  const bytes = readFileSync(path);
+  if (bytes.length > 32 * 1024)
+    throw new Error(`${path} is over 32 KB, the most a logo can be.`);
+  return `data:image/${type};base64,${bytes.toString("base64")}`;
+}
+
 /** What's sent for one App. */
 function payload(appDir) {
   const meta = JSON.parse(readFileSync(join(appDir, "app.json"), "utf8"));
@@ -71,7 +89,9 @@ function payload(appDir) {
     version: `${major}.${minor}.${commitCount}`,
     name: meta.name,
     description: meta.description,
-    manifest: meta.manifest,
+    manifest: meta.logo
+      ? { ...meta.manifest, logo: logoUrl(join(appDir, meta.logo)) }
+      : meta.manifest,
     code: readFileSync(join(appDir, meta.code), "utf8"),
     sourceCommit: commit,
   };

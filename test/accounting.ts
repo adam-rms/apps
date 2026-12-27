@@ -23,6 +23,9 @@ export const INVOICE = {
   reference: "PO-881",
   currency: "GBP",
   taxName: "VAT",
+  net: 130050,
+  tax: 25010,
+  gross: 155060,
   taxByRate: [
     {
       taxRateUUID: "t-20",
@@ -41,6 +44,9 @@ export const CREDIT_NOTE = {
   kind: "CREDIT_NOTE",
   number: "CN-0003",
   credits: { uuid: "inv-1", number: "INV-0042" },
+  net: -10000,
+  tax: -2000,
+  gross: -12000,
   taxByRate: [
     {
       taxRateUUID: "t-20",
@@ -76,7 +82,7 @@ export interface SentRequest {
   body: string | null;
 }
 
-/** Replaces fetch with `answer`, and records what was sent. */
+/** Replaces fetch with `answer`, and records what was sent. A Response is answered as it is. */
 export function network(answer: (request: SentRequest) => unknown) {
   const sent: SentRequest[] = [];
   vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
@@ -88,7 +94,8 @@ export function network(answer: (request: SentRequest) => unknown) {
       body: typeof init.body === "string" ? init.body : null,
     };
     sent.push(request);
-    return Response.json(answer(request));
+    const body = answer(request);
+    return body instanceof Response ? body : Response.json(body);
   });
   return sent;
 }
