@@ -21,8 +21,9 @@ import {
   PlotFormatError,
   XmlParseError,
 } from "./exchange/lxxplot";
-import { newPlan, uid } from "./model";
+import { newPlan } from "./model";
 import { Editor } from "./canvas/Editor";
+import { planFromVenuePlan } from "./adamrms";
 
 /**
  * The record's plans: a project's, or on a location the venue's own, such as its house rig. This
@@ -61,7 +62,7 @@ export default function App() {
     setCreating(true);
     try {
       const plan = from
-        ? { ...from.plan, id: uid() }
+        ? planFromVenuePlan(from.plan, from.plan.name)
         : newPlan(`Lighting plan ${(plans?.length ?? 0) + 1}`);
       const file = await savePlan(plan, null);
       setPlans((current) => [...(current ?? []), { plan, file }]);

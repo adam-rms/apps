@@ -8,6 +8,11 @@
     "permissions": [
       "PROJECTS.VIEW",
       "PROJECTS.UPDATE",
+      "PROJECT_ASSETS.VIEW",
+      "PROJECT_ASSETS.UPDATE",
+      "ASSETS.VIEW",
+      "ASSET_TYPES.VIEW",
+      "MAINTENANCE_JOBS.VIEW",
       "LOCATIONS.VIEW",
       "LOCATIONS.UPDATE",
       "ORGANISATION_FILES.VIEW",
@@ -15,7 +20,14 @@
       "ORGANISATION_FILES.UPDATE",
       "ORGANISATION_FILES.DELETE"
     ],
-    "functions": [],
+    "functions": [
+      "asset-types.list",
+      "assets.list",
+      "availability.check",
+      "maintenance-jobs.list",
+      "project-lines.list",
+      "project-lines.add"
+    ],
     "egress": [],
     "pages": [
       {
@@ -23,6 +35,14 @@
         "title": "Lighting plan",
         "record": "project",
         "entry": "index.html",
+        "functions": [
+          "asset-types.list",
+          "assets.list",
+          "availability.check",
+          "maintenance-jobs.list",
+          "project-lines.list",
+          "project-lines.add"
+        ],
         "storage": {
           "app": "read-write",
           "files": "read-write",
@@ -34,6 +54,12 @@
         "title": "Lighting plan",
         "record": "location",
         "entry": "index.html",
+        "functions": [
+          "asset-types.list",
+          "assets.list",
+          "availability.check",
+          "maintenance-jobs.list"
+        ],
         "storage": {
           "app": "read-write",
           "files": "read-write"
