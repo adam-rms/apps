@@ -77,6 +77,13 @@ describe("matchLibrarySymbol", () => {
     expect(match.how).toBe("generic");
   });
 
+  it("takes a type's wattage for the size in a fixture's name", () => {
+    const coda = (watts: number) =>
+      key(type("fl", "Coda II", "Strand Lighting", { watts }));
+    expect(coda(500)).toBe("strand-coda-500");
+    expect(coda(1000)).not.toBe("strand-coda-500");
+  });
+
   it("doesn't match a fixture of another class", () => {
     // A fresnel that happens to share a profile's name still gets a fresnel.
     const match = matchLibrarySymbol(
