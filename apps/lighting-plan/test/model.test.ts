@@ -3,6 +3,7 @@ import {
   PLAN_FORMAT,
   PLAN_VERSION,
   newPlan,
+  planProblem,
   readPlan,
   shapeSchema,
   writePlan,
@@ -290,5 +291,21 @@ describe("the plan document", () => {
       JSON.stringify(writePlan(plan)),
     ).length;
     expect(bytes).toBeLessThan(2_000_000);
+  });
+});
+
+describe("planProblem", () => {
+  it("passes a plan that reads back", () => {
+    expect(planProblem(newPlan("Winter revue"))).toBeNull();
+  });
+
+  it("says what to change in a plan that wouldn't read back", () => {
+    const plan = newPlan("Winter revue");
+    const long = { ...plan, info: { ...plan.info, date: "x".repeat(41) } };
+    expect(readPlan(writePlan(long)).ok).toBe(false);
+    expect(planProblem(long)).toBe(
+      'The "date" of the title block is longer than 40 characters. Change it, or undo, and the plan saves again.',
+    );
+    expect(planProblem({ ...plan, name: "" })).toMatch(/^The plan /);
   });
 });

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Alert,
   Anchor,
@@ -15,7 +15,13 @@ import {
 import { notifications } from "@mantine/notifications";
 import { IconCopy, IconPlus, IconUpload } from "@tabler/icons-react";
 import { adamrms, errorMessage } from "./bridge";
-import { loadPlans, savePicture, savePlan, type LoadedPlan } from "./data";
+import {
+  loadPlans,
+  savePicture,
+  savePlan,
+  type LoadedPlan,
+  type UnreadablePlan,
+} from "./data";
 import {
   importLxxplot,
   PlotFormatError,
@@ -43,11 +49,32 @@ export default function App() {
   const { canWriteFiles: canWrite, record, storage } = adamrms().context;
   const onLocation = record.type === "location";
 
+  /** Plans saved here that this page can't open. */
+  const [unreadable, setUnreadable] = useState<UnreadablePlan[]>([]);
+  const reload = () => {
+    const found: UnreadablePlan[] = [];
+    return loadPlans(undefined, found).then((loaded) => {
+      setPlans(loaded);
+      setUnreadable(found);
+    });
+  };
+
   useEffect(() => {
-    loadPlans().then(setPlans, (e) => setError(errorMessage(e)));
+    reload().catch((e) => setError(errorMessage(e)));
     if (storage.venueFiles === "read")
       loadPlans("venue").then(setVenuePlans, () => undefined);
   }, []);
+
+  // Back at the list, by the Plans button or the browser's Back: someone else, or an AI tool,
+  // may have changed a plan while one was open.
+  const wasOpen = useRef(false);
+  /** The editor's last save, so the list isn't read again before it lands. */
+  const lastSave = useRef<Promise<void>>(Promise.resolve());
+  useEffect(() => {
+    if (wasOpen.current && !openId)
+      lastSave.current.then(reload).catch(() => undefined);
+    wasOpen.current = !!openId;
+  }, [openId]);
 
   useEffect(
     () =>
@@ -143,16 +170,17 @@ export default function App() {
         key={opened.plan.id}
         loaded={opened}
         readOnly={!canWrite}
-        onClose={(current) => {
+        onSaved={(current) =>
           setPlans((all) =>
             (all ?? []).map((x) =>
               x.plan.id === current.plan.id ? current : x,
             ),
-          );
-          open(null);
-          // Someone else, or an AI tool, may have changed a plan while this one was open.
-          loadPlans().then(setPlans, () => undefined);
+          )
+        }
+        onLeaving={(saving) => {
+          lastSave.current = saving;
         }}
+        onClose={() => open(null)}
       />
     );
 
@@ -208,6 +236,23 @@ export default function App() {
           </Group>
         )}
       </Group>
+      {unreadable.length > 0 && (
+        <Alert
+          color="yellow"
+          title={
+            unreadable.length === 1
+              ? "1 plan here can't be opened"
+              : `${unreadable.length} plans here can't be opened`
+          }
+        >
+          {unreadable.map(({ name }) => name).join(", ")}.{" "}
+          {unreadable.some(({ reason }) => reason === "NEWER_VERSION")
+            ? "Reload the page to get the newest version of the lighting plan App, which may open them. "
+            : ""}
+          Nothing has been deleted: each is still a file on this{" "}
+          {onLocation ? "location" : "project"}.
+        </Alert>
+      )}
       {plans.length === 0 ? (
         <Text c="dimmed">
           {onLocation

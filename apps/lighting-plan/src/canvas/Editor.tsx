@@ -51,6 +51,7 @@ import { AdamRMSError, adamrms, errorMessage } from "../bridge";
 import {
   savePicture,
   loadPlan,
+  PlanInvalidError,
   savePlan,
   type LoadedPlan,
   type PlanFile,
@@ -175,15 +176,24 @@ const typing = (target: EventTarget | null) =>
   (target.isContentEditable ||
     ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
 
+/** The one notice shown while the plan can't be saved. */
+const SAVE_FAILED = "plan-save-failed";
+
 export function Editor({
   loaded,
   readOnly,
+  onSaved,
+  onLeaving,
   onClose,
 }: {
   loaded: LoadedPlan;
   readOnly: boolean;
-  /** Called with the plan as it now is, when the member goes back to the list. */
-  onClose: (current: LoadedPlan) => void;
+  /** Called with the plan as it's now saved, each time it's saved. */
+  onSaved: (current: LoadedPlan) => void;
+  /** Called as the editor goes away, with the last save, which may still be on its way. */
+  onLeaving: (lastSave: Promise<void>) => void;
+  /** Called when the member goes back to the list. */
+  onClose: () => void;
 }) {
   const [history, setHistory] = useState<History<PlanDocument>>(() =>
     startHistory(loaded.plan),
@@ -290,42 +300,74 @@ export function Editor({
   const saved = useRef<PlanDocument>(loaded.plan);
   const latest = useRef(stored);
   latest.current = stored;
-  const saving = useRef(false);
+  /** The save on its way, if there is one. */
+  const saving = useRef<Promise<void> | null>(null);
+  /** True while the member is choosing between their plan and one saved somewhere else. */
   const stopped = useRef(false);
-
-  const save = useCallback(async () => {
-    if (saving.current || stopped.current || readOnly) return;
-    saving.current = true;
-    try {
-      // Whatever changed while a save was on its way goes in the next one.
-      while (saved.current !== latest.current) {
-        const writing = latest.current;
-        setSaveState("saving");
-        file.current = await savePlan(writing, file.current);
-        saved.current = writing;
-      }
-      setSaveState("saved");
-      void adamrms().ui.unsaved(false);
-    } catch (error) {
-      stopped.current = true;
-      setSaveState("stopped");
-      // Changed somewhere else: nothing is written or thrown away until the member chooses.
-      if (error instanceof AdamRMSError && error.code === "CONFLICT")
-        setConflict(true);
-      else
-        notifications.show({
-          color: "red",
-          autoClose: false,
-          message: `Couldn't save the plan. ${errorMessage(error)}`,
-        });
-    } finally {
-      saving.current = false;
-    }
-  }, [readOnly]);
+  /** A plan that was refused as it can't be saved, so it isn't tried again until it changes. */
+  const refused = useRef<PlanDocument | null>(null);
+  const retry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const onSavedRef = useRef(onSaved);
+  onSavedRef.current = onSaved;
+  const onLeavingRef = useRef(onLeaving);
+  onLeavingRef.current = onLeaving;
 
   /** Set when a save was refused because the plan was changed somewhere else. */
   const [conflict, setConflict] = useState(false);
   const [settling, setSettling] = useState(false);
+
+  /** Saves whatever isn't saved yet. Resolves once nothing is being written. */
+  const save = useCallback((): Promise<void> => {
+    if (saving.current) return saving.current;
+    if (stopped.current || readOnly) return Promise.resolve();
+    clearTimeout(retry.current);
+    const run = async () => {
+      try {
+        // Whatever changed while a save was on its way goes in the next one.
+        while (saved.current !== latest.current) {
+          const writing = latest.current;
+          if (writing === refused.current) return;
+          setSaveState("saving");
+          file.current = await savePlan(writing, file.current);
+          saved.current = writing;
+          onSavedRef.current({ plan: writing, file: file.current });
+        }
+        refused.current = null;
+        setSaveState("saved");
+        notifications.hide(SAVE_FAILED);
+        void adamrms().ui.unsaved(false);
+      } catch (error) {
+        setSaveState("stopped");
+        // Changed somewhere else: nothing is written or thrown away until the member chooses.
+        if (error instanceof AdamRMSError && error.code === "CONFLICT") {
+          stopped.current = true;
+          setConflict(true);
+          return;
+        }
+        const invalid = error instanceof PlanInvalidError;
+        // A plan that can't be saved waits for a change. Anything else is tried again shortly.
+        if (invalid) refused.current = latest.current;
+        else retry.current = setTimeout(() => void saveRef.current(), 15_000);
+        const message = invalid
+          ? `Couldn't save the plan. ${errorMessage(error)}`
+          : `Couldn't save the plan. ${errorMessage(error)} Your changes are kept here while this stays open, and saving is tried again every few seconds.`;
+        notifications.hide(SAVE_FAILED);
+        notifications.show({
+          id: SAVE_FAILED,
+          color: "red",
+          autoClose: false,
+          message,
+        });
+      }
+    };
+    saving.current = run().finally(() => {
+      saving.current = null;
+    });
+    return saving.current;
+  }, [readOnly]);
+  const saveRef = useRef(save);
+  saveRef.current = save;
+
   /** Ends a conflict by keeping the member's plan (`mine`) or loading the saved one. */
   const settle = async (mine: boolean) => {
     setSettling(true);
@@ -337,6 +379,7 @@ export function Editor({
         // Theirs becomes the newest step, so Undo brings the member's own plan back.
         saved.current = theirs.plan;
         setHistory((h) => commit(h, theirs.plan));
+        onSavedRef.current(theirs);
       }
       stopped.current = false;
       setConflict(false);
@@ -356,13 +399,27 @@ export function Editor({
     if (stored === saved.current || readOnly || stopped.current) return;
     setSaveState("unsaved");
     void adamrms().ui.unsaved(true);
-    const timer = setTimeout(save, 1200);
+    const timer = setTimeout(() => void save(), 1200);
     return () => clearTimeout(timer);
   }, [stored, save, readOnly]);
 
+  // Going Back closes the editor without the Plans button, so whatever is waiting is saved then.
+  useEffect(
+    () => () => {
+      clearTimeout(retry.current);
+      onLeavingRef.current(saveRef.current());
+    },
+    [],
+  );
+
+  /** Set when the member asked to close a plan that couldn't be saved. */
+  const [closing, setClosing] = useState(false);
   const close = async () => {
     await save();
-    onClose({ plan: saved.current, file: file.current });
+    // A change made while that save was on its way.
+    if (saved.current !== latest.current) await save();
+    if (saved.current !== latest.current && !readOnly) setClosing(true);
+    else onClose();
   };
 
   // --- Things the keyboard and the toolbar both do ---
@@ -1077,6 +1134,7 @@ export function Editor({
                       label="Sheet name"
                       style={{ flex: 1 }}
                       value={stored.sheets[sheetIndex].name}
+                      maxLength={100}
                       onChange={(e) => {
                         const name = e.currentTarget.value;
                         changeStored({
@@ -1258,27 +1316,32 @@ export function Editor({
                 <TextInput
                   label="Show"
                   value={info.show}
+                  maxLength={200}
                   onChange={(e) => setInfo("show", e.currentTarget.value)}
                 />
                 <TextInput
                   label="Venue"
                   value={info.venue}
+                  maxLength={200}
                   onChange={(e) => setInfo("venue", e.currentTarget.value)}
                 />
                 <TextInput
                   label="Designer"
                   value={info.designer}
+                  maxLength={200}
                   onChange={(e) => setInfo("designer", e.currentTarget.value)}
                 />
                 <Group grow>
                   <TextInput
                     label="Date"
                     value={info.date}
+                    maxLength={40}
                     onChange={(e) => setInfo("date", e.currentTarget.value)}
                   />
                   <TextInput
                     label="Revision"
                     value={info.revision}
+                    maxLength={100}
                     onChange={(e) => setInfo("revision", e.currentTarget.value)}
                   />
                 </Group>
@@ -1523,6 +1586,35 @@ export function Editor({
             </Button>
             <Button loading={settling} onClick={() => settle(true)}>
               Keep my plan
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
+      <Modal
+        opened={closing}
+        onClose={() => setClosing(false)}
+        title="Close without saving?"
+        centered
+      >
+        <Stack gap="sm">
+          <Text size="sm">
+            Your latest changes haven't been saved. Closing the plan loses them.
+          </Text>
+          <Group justify="flex-end">
+            <Button variant="default" onClick={() => setClosing(false)}>
+              Keep editing
+            </Button>
+            <Button
+              color="red"
+              onClick={() => {
+                notifications.hide(SAVE_FAILED);
+                void adamrms().ui.unsaved(false);
+                // Nothing more is written once the member has chosen to lose it.
+                stopped.current = true;
+                onClose();
+              }}
+            >
+              Close plan
             </Button>
           </Group>
         </Stack>

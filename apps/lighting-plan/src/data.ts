@@ -1,7 +1,7 @@
 // Where the editor keeps plans in AdamRMS, through the page bridge: each plan is a JSON file
 // (src/model) on the record the page is on. A project holds the plans for a show. A location
 // holds its venue's plans, such as its house rig, which a project's plan can start from.
-import { readPlan, writePlan, type PlanDocument } from "./model";
+import { planProblem, readPlan, writePlan, type PlanDocument } from "./model";
 import { adamrms, AdamRMSError, type PageFile } from "./bridge";
 
 const encode = (value: unknown) =>
@@ -22,11 +22,22 @@ export interface LoadedPlan {
   file: PlanFile;
 }
 
+/** A plan's file that couldn't be opened, to tell the member about instead of hiding it. */
+export interface UnreadablePlan {
+  name: string;
+  /** NEWER_VERSION: saved by a later version of the App. INVALID: damaged, or it couldn't be fetched. */
+  reason: "NEWER_VERSION" | "INVALID";
+}
+
 /**
  * The plans saved on the page's record, oldest first, or with `on: "venue"` those on a project's
- * venue. Files that aren't plans are left out.
+ * venue. Files that aren't plans are left out. A plan that can't be opened is left out too, and
+ * added to `unreadable` if that's given.
  */
-export async function loadPlans(on?: "venue"): Promise<LoadedPlan[]> {
+export async function loadPlans(
+  on?: "venue",
+  unreadable?: UnreadablePlan[],
+): Promise<LoadedPlan[]> {
   let files: PageFile[];
   try {
     ({ files } = await adamrms().files.list(on ? { on } : { mine: true }));
@@ -45,19 +56,25 @@ export async function loadPlans(on?: "venue"): Promise<LoadedPlan[]> {
     files
       .filter((file) => isJson(file) && file.appInstallationUUID)
       .map(async (file) => {
-        const { data } = await adamrms().files.get(file.uuid, on ? { on } : {});
-        let result;
+        let result: ReturnType<typeof readPlan>;
         try {
+          // One file that can't be fetched or read doesn't hide the others.
+          const { data } = await adamrms().files.get(
+            file.uuid,
+            on ? { on } : {},
+          );
           result = readPlan(decode(data));
         } catch {
-          return null;
+          result = { ok: false, reason: "INVALID" };
         }
-        return result.ok
-          ? {
-              plan: result.plan,
-              file: { fileUuid: file.uuid, version: file.version },
-            }
-          : null;
+        if (result.ok)
+          return {
+            plan: result.plan,
+            file: { fileUuid: file.uuid, version: file.version },
+          };
+        if (result.reason !== "NOT_A_PLAN")
+          unreadable?.push({ name: file.name, reason: result.reason });
+        return null;
       }),
   );
   return loaded.filter((x): x is LoadedPlan => x !== null);
@@ -72,14 +89,20 @@ export async function loadPlan(fileUuid: string): Promise<LoadedPlan | null> {
     : null;
 }
 
+/** Thrown instead of saving a plan that couldn't be opened again. Its message says what to change. */
+export class PlanInvalidError extends Error {}
+
 /**
  * Saves a plan as a file on the page's record. A plan already saved is replaced only if nobody has
- * changed it since `file.version`; otherwise this throws an AdamRMSError with code CONFLICT.
+ * changed it since `file.version`; otherwise this throws an AdamRMSError with code CONFLICT. A
+ * plan that couldn't be read back is never written: this throws a PlanInvalidError.
  */
 export async function savePlan(
   plan: PlanDocument,
   file: PlanFile | null,
 ): Promise<PlanFile> {
+  const problem = planProblem(plan);
+  if (problem) throw new PlanInvalidError(problem);
   const { file: saved } = await adamrms().files.put({
     name: `${plan.name}.json`,
     contentType: "application/json",

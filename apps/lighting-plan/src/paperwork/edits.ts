@@ -17,7 +17,7 @@ export type EditResult =
   { ok: true; plan: PlanDocument } | { ok: false; message: string };
 
 /** The longest text each field holds, as the plan document allows. */
-const TEXT_FIELDS = {
+export const TEXT_FIELDS = {
   unit: 20,
   channel: 20,
   dimmer: 20,
