@@ -2,8 +2,8 @@
 // copy issued when the link is made, or when the member issues it again, so people outside the
 // organisation see what was meant for them and not work in progress.
 //
-// The copy holds only what's shared. Its links to AdamRMS stock are taken out, its pictures are
-// put inside it, and without the paperwork a fixture keeps only what the drawing itself shows.
+// The copy holds only what's shared. Layers that aren't printed are left out with everything on
+// them, its links to AdamRMS stock are taken out, its pictures are put inside it, and without the paperwork a fixture keeps only what the drawing itself shows.
 import {
   FIXTURE_FIELDS,
   readPlan,
@@ -48,6 +48,22 @@ export function issuedCopy(
   pictureNames: ReadonlyMap<string, string> = new Map(),
 ): PlanDocument {
   const copy = structuredClone(plan);
+  // A layer that isn't printed isn't shared either: nothing on it is in the copy. The rest are
+  // shown, as they are in the PDF, whether or not the editor had them hidden.
+  if (copy.layers.some((layer) => layer.printed)) {
+    const kept = new Set(
+      copy.layers.filter((layer) => layer.printed).map((layer) => layer.id),
+    );
+    const shared = <T extends { layerId: string }>(items: T[]) =>
+      items.filter((item) => kept.has(item.layerId));
+    copy.layers = copy.layers.filter((layer) => kept.has(layer.id));
+    copy.positions = shared(copy.positions);
+    copy.fixtures = shared(copy.fixtures);
+    copy.shapes = shared(copy.shapes);
+    copy.notes = shared(copy.notes);
+    copy.backdrops = shared(copy.backdrops);
+  }
+  for (const layer of copy.layers) layer.visible = true;
   const rename = (fileUuid: string) => pictureNames.get(fileUuid) ?? fileUuid;
 
   for (const type of copy.fixtureTypes) type.assetTypeUuid = null;

@@ -101,6 +101,19 @@ describe("the copy of a plan a public link shows", () => {
     });
   });
 
+  it("leaves out everything on a layer that isn't printed, and shows the rest", () => {
+    const original = plan();
+    const [venue, set, rig] = original.layers;
+    venue.printed = false;
+    rig.visible = false;
+    const copy = issuedCopy(original, { paperwork: true });
+    expect(copy.layers.map((layer) => layer.id)).toEqual([set.id, rig.id]);
+    expect(copy.layers.every((layer) => layer.visible)).toBe(true);
+    expect(copy.backdrops).toHaveLength(0);
+    expect(copy.fixtures).toHaveLength(original.fixtures.length);
+    expect(JSON.stringify(copy)).not.toContain(venue.id);
+  });
+
   it("names pictures by their place in the copy, not by the organisation's files", () => {
     const original = plan();
     expect(planPictures(original)).toEqual([
