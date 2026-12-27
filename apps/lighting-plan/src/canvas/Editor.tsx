@@ -684,12 +684,6 @@ export function Editor({
             )}
           </FileButton>
         )}
-        {tool === "measure" && (
-          <Text size="sm" style={{ flexShrink: 0 }}>
-            Drag between two points on the picture that you know the distance
-            between.
-          </Text>
-        )}
         {!readOnly && (
           <Tip {...BUTTON_TIPS.fixtureType} wrap>
             <Select

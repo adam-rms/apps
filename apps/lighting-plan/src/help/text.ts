@@ -13,7 +13,7 @@ export const TOOL_TIPS: Record<string, string> = {
   position:
     "Drag to draw something fixtures hang on, such as a bar, a boom or a truss.",
   fixture:
-    "Click to place the fixture type chosen beside the tools. Near a position, it hangs on it.",
+    "Click to place the fixture type chosen beside the tools. Near a position, it hangs on it and the position turns blue.",
   line: "Drag to draw a line, such as a wall or the edge of the stage.",
   rectangle: "Drag to draw a rectangle, such as a rostrum or a flat.",
   ellipse: "Drag to draw an ellipse or a circle.",
@@ -31,7 +31,7 @@ export const TOOL_HINTS: Record<string, string> = {
   position:
     "Drag from one end of the bar to the other. Hold `Shift` to keep it level or upright, and `Alt` to ignore the grid.",
   fixture:
-    "Click near a position and the fixture jumps onto it and hangs there. Hold `Alt` to place it anywhere. Press `Esc` when you've finished.",
+    'Move near a position and it turns blue, with a tag such as "On LX 1". Click, and the fixture hangs there. Hold `Alt` to place it anywhere. Press `Esc` when you\'ve finished.',
   line: "Drag to draw. Hold `Shift` to keep the line level or upright, and `Alt` to ignore the grid.",
   rectangle:
     "Drag from one corner to the opposite one. Hold `Alt` to ignore the grid.",
@@ -45,7 +45,7 @@ export const TOOL_HINTS: Record<string, string> = {
 /** Hints for the select tool, by what's selected. */
 export const SELECTION_HINTS = {
   fixture:
-    "Drag the round handle to turn the fixture in steps of 15°, or hold `Alt` to turn it freely. Drag it near a position to hang it there.",
+    "The position this fixture hangs on is tinted blue. An orange dot means it's on none. Drag the round handle to turn it in steps of 15°, or a label's dashed box to move that label.",
   position:
     "Drag a square handle to move that end. Moving a position takes its fixtures with it.",
   line: "Drag a square handle to move that end of the line.",
@@ -82,7 +82,7 @@ export const BUTTON_TIPS = {
   },
   fixtureType: {
     label: "Fixture type",
-    help: "What the next click places. Search by name or nickname, such as a maker or a model.",
+    help: "Choose a fixture to place it with your next click. Search by name or nickname, such as a maker or a model.",
   },
   layer: {
     label: "Layer for new things",
@@ -109,7 +109,7 @@ export const BUTTON_TIPS = {
   },
   sheet: {
     label: "Sheet",
-    help: "Paper size, scale, the grid things snap to, and the title block.",
+    help: "Paper size, scale, the grid things snap to, metres or feet, colour fills, and the title block.",
   },
   details: {
     label: "Details",
@@ -125,7 +125,7 @@ export const BUTTON_TIPS = {
   },
   pdf: {
     label: "Export PDF",
-    help: "Downloads the plan as it's drawn, at the sheet's paper size and scale.",
+    help: "Downloads the plan as it's drawn, at the sheet's paper size and scale. The arrow beside it fits the plan to A4 or A3 for a desk printer.",
   },
   help: {
     label: "Help",
@@ -225,7 +225,7 @@ export const GUIDE: GuideSection[] = [
     body: [
       "A plan is a drawing of what hangs where: the positions, the fixtures on them, and enough of the venue to make sense of it. It's saved with the project's files, and saves itself as you work.",
       [
-        "Choose **Sheet** and set the paper size and scale, such as A1 at 1:25. Fill in the title block while you're there.",
+        "Choose **Sheet** and set the paper size and scale, such as A1 at 1:25. Fill in the title block while you're there, and choose whether lengths are shown in metres or in feet and inches.",
         "If you have a picture of the venue's ground plan, add it with **Add backdrop** and set its scale.",
         "Draw the positions with **Add position** (`B`).",
         "Hang fixtures on them with **Add fixture** (`F`).",
@@ -241,19 +241,32 @@ export const GUIDE: GuideSection[] = [
       "A position is anything fixtures hang on or stand on, such as a bar, a boom, a truss or the floor.",
       "Choose **Add position** (`B`) and drag from one end to the other. Hold `Shift` to keep it level or upright. It gets the next free name, which you can change in **Details**.",
       "Select a position to see a square handle at each end. Drag one to move that end. Drag the position itself, and its fixtures go with it.",
-      "**Details** shows how many fixtures are on the position and where its unit numbers start from.",
+      "In **Details**, set the position's kind, such as bar, truss, ladder or boom, and its height, which is written beside its name. **Number units along it** numbers its fixtures in order.",
+      "Any box that takes a length accepts millimetres, metres, or feet and inches. For example: 2400, 2.4m or 8' 6\".",
     ],
   },
   {
     id: "fixtures",
     title: "Fixtures",
     body: [
-      "Choose **Add fixture** (`F`). A box appears beside the tools to choose the fixture type. Type to search it by name or nickname, such as a maker or a model. Types already on the plan are listed first.",
+      "Choose a fixture in the box beside the tools, and the next click places it. Type to search by name or nickname, such as a maker or a model. Types already on the plan are listed first. **Add fixture** (`F`) places the type chosen last.",
       "Click on the plan to place one. Each click places another, until you press `Esc`.",
-      "**Hanging on a position.** Place or drag a fixture close to a position and it jumps onto it. It now hangs there: it's listed under that position in the paperwork, and it moves when the position moves. Select the fixture and **Details** says which position it's on, or \"Not on a position\".",
+      '**Hanging on a position.** Bring a fixture close to a position, when placing or dragging it, and the position turns blue with a tag such as "On LX 1". Let go and the fixture hangs there: it\'s listed under that position in the paperwork, and it moves when the position moves.',
+      "Select a fixture and the position it hangs on stays tinted blue. A fixture with an orange dot is on no position. The dot is only on screen, never on the PDF.",
       "Hold `Alt` while you place or drag a fixture to put it exactly where the pointer is, on no position and off the grid.",
       "**Turning.** Select one fixture and drag its round handle. It turns in steps of 15°, or freely with `Alt` held. `[` and `]` turn whatever is selected by 15°, or by 1° with `Shift`.",
       "Channel, address, colour, purpose and the rest are in **Details** for the selected fixtures, and in the table in **Paperwork**.",
+    ],
+  },
+  {
+    id: "labels",
+    title: "Labels and colour",
+    body: [
+      "A label is a detail written beside a fixture on the plan, such as its channel, dimmer, circuit or purpose.",
+      "Select a fixture and find **Written beside every…** in **Details**. For each detail, choose where it goes: inside the symbol, in front, behind, to the left or to the right, and the shape drawn round it. That sets it for every fixture of that type. **Use these labels on every type** copies the choices to the rest of the plan.",
+      "A label is only drawn once its detail is filled in, so an empty circuit leaves no empty box.",
+      "To move a label on one fixture alone, select that fixture and drag the label's dashed box. **Put moved labels back** undoes it. Untick a detail under **Written beside this fixture** to leave it off that one fixture.",
+      "**Colour.** Enter a gel number in a fixture's colour, such as L201 or R02, and its symbol is filled with roughly that colour. A fill set by hand wins. To print in black and white, turn off **Fill fixtures with their colour** under **Sheet**.",
     ],
   },
   {
@@ -263,6 +276,8 @@ export const GUIDE: GuideSection[] = [
       "With **Select** (`V`), click something to select it. Hold `Shift` and click to add another or take one out. Drag across an empty part of the plan to draw a box: everything wholly inside it is selected.",
       "Drag what's selected to move it. It snaps to the grid, which you set under **Sheet**. Hold `Alt` to ignore the grid, and `Shift` to keep to a straight line. The arrow keys move by one grid square, or ten with `Shift`.",
       "With several things selected, **Details** can align them, space them evenly, mirror them across the centre line, bring them to the front or send them to the back, and group them so they select together.",
+      "**Repeat in a row** makes evenly spaced copies of whatever is selected, such as six more of the same fixture along a bar.",
+      "**Select others with the same** finds every fixture that shares a detail with the one selected, such as its type or colour.",
       "Copy, cut, paste and duplicate work as they do elsewhere. A copy lands a little way from the original.",
     ],
   },
@@ -337,7 +352,7 @@ export const GUIDE: GuideSection[] = [
       "The plan saves itself a moment after each change. The toolbar says **Saved** when it's safe.",
       "If someone else changes the same plan while you have it open, it says **Not saved** and your later changes aren't kept. Go back to the list and open the plan again.",
       "**Undo** (`Ctrl` `Z`) steps back through your changes since you opened the plan.",
-      "**Export PDF** downloads the plan at the sheet's paper size and scale, with its title block and key. Layers set to be left off the printed plan aren't included.",
+      "**Export PDF** downloads the plan at the sheet's paper size and scale, with its title block and key. Layers set to be left off the printed plan aren't included. The arrow beside it exports the plan fitted to A4 or A3, which isn't at scale but suits a desk printer.",
     ],
   },
   {
