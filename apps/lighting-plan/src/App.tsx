@@ -150,6 +150,8 @@ export default function App() {
             ),
           );
           open(null);
+          // Someone else, or an AI tool, may have changed a plan while this one was open.
+          loadPlans().then(setPlans, () => undefined);
         }}
       />
     );
