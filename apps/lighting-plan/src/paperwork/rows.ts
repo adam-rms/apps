@@ -178,9 +178,45 @@ export interface Column {
   value: (row: Row) => string;
   /** Whether the fixture table can change it. Wattage and weight belong to the type. */
   editable: boolean;
-  /** A number to total, such as wattage. */
-  total?: (row: Row) => number;
+  /** A number to total, such as wattage. Null where it isn't known, which is never taken as 0. */
+  total?: (row: Row) => number | null;
 }
+
+/** A total of weights or wattages, some of which may not be known. */
+export interface Tally {
+  /** The sum of the ones that are known. The least the whole can be. */
+  known: number;
+  /** How many fixtures have none, because their type has none or the type itself is lost. */
+  unknown: number;
+}
+
+export function tally(rows: Row[], of: (row: Row) => number | null): Tally {
+  let known = 0;
+  const unknown = new Set<string>();
+  for (const row of rows) {
+    const value = of(row);
+    if (value === null) unknown.add(row.fixture.id);
+    else known += value;
+  }
+  return { known: Math.round(known * 10) / 10, unknown: unknown.size };
+}
+
+/** A row's weight, or for one cell of several its share. Null if its type has none. */
+export const rowWeight = (row: Row) =>
+  row.type?.weightKg == null ? null : row.type.weightKg * row.share;
+export const rowWattage = (row: Row) =>
+  row.type?.wattage == null ? null : row.type.wattage * row.share;
+
+/**
+ * A total as a report writes it. A fixture with no figure is never counted as nothing: the total
+ * is then the least it can be, and says how many fixtures it leaves out.
+ */
+export const tallyText = ({ known, unknown }: Tally) =>
+  !unknown
+    ? String(known)
+    : known
+      ? `At least ${known} (${unknown} not known)`
+      : "Not known";
 
 const column = (
   key: string,
@@ -229,7 +265,7 @@ export const COLUMNS: Column[] = [
       (row) => shared(row, row.type?.wattage),
       false,
     ),
-    total: (row) => (row.type?.wattage ?? 0) * row.share,
+    total: rowWattage,
   },
   {
     ...column(
@@ -238,7 +274,7 @@ export const COLUMNS: Column[] = [
       (row) => shared(row, row.type?.weightKg),
       false,
     ),
-    total: (row) => (row.type?.weightKg ?? 0) * row.share,
+    total: rowWeight,
   },
 ];
 
@@ -288,7 +324,7 @@ export function compareBy(key: ColumnKey, columns = COLUMNS) {
   const found = columns.find((column) => column.key === key);
   const value = found?.value ?? customColumn(customName(key) ?? key).value;
   const total = found?.total;
-  if (total) return (a: Row, b: Row) => total(a) - total(b);
+  if (total) return (a: Row, b: Row) => (total(a) ?? 0) - (total(b) ?? 0);
   return (a: Row, b: Row) => compareText(value(a), value(b));
 }
 

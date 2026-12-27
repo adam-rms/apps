@@ -6,7 +6,7 @@ import { pathLength } from "../canvas/geometry";
 import { placeOf } from "../canvas/labels";
 import { sheet } from "../canvas/layout";
 import { paperName, scaleText } from "../canvas/Sheet";
-import { checkPlan, round, type Issue } from "../paperwork/checks";
+import { checkPlan, type Issue } from "../paperwork/checks";
 import { checkReadability } from "../paperwork/readability";
 import { checkSpacing } from "../paperwork/spacing";
 import {
@@ -15,6 +15,9 @@ import {
   footprint,
   planColumns,
   planRows,
+  rowWattage,
+  rowWeight,
+  tally,
   type Row,
 } from "../paperwork/rows";
 
@@ -106,10 +109,7 @@ export function describePlan(plan: PlanDocument) {
     })),
     positions: plan.positions.map((position) => {
       const on = hung(position.id);
-      const weight = on.reduce(
-        (sum, row) => sum + (row.type?.weightKg ?? 0),
-        0,
-      );
+      const weight = tally(on, rowWeight);
       const first = position.path[0];
       const last = position.path[position.path.length - 1];
       return {
@@ -126,7 +126,10 @@ export function describePlan(plan: PlanDocument) {
             }),
         heightMm: position.z,
         fixtures: on.length,
-        fixturesWeightKg: round(weight),
+        // The weight of the fixtures that have one. It's the least the position carries when
+        // `fixturesWithNoWeight` is above 0: those are left out, never counted as weighing nothing.
+        fixturesWeightKg: weight.known,
+        fixturesWithNoWeight: weight.unknown,
         safeWorkingLoadKg: position.safeWorkingLoadKg,
         unitsNumberedFrom: position.numberedFrom,
       };
@@ -154,10 +157,12 @@ export function describePlan(plan: PlanDocument) {
       pictures: plan.backdrops.length,
     },
     totals: {
-      wattage: rows.reduce((sum, row) => sum + (row.type?.wattage ?? 0), 0),
-      weightKg: round(
-        rows.reduce((sum, row) => sum + (row.type?.weightKg ?? 0), 0),
-      ),
+      // Each is the sum of the fixtures that have a figure, so the least the whole can be when
+      // the count beside it is above 0.
+      wattage: tally(rows, rowWattage).known,
+      fixturesWithNoWattage: tally(rows, rowWattage).unknown,
+      weightKg: tally(rows, rowWeight).known,
+      fixturesWithNoWeight: tally(rows, rowWeight).unknown,
     },
     checks: {
       problems: issues.filter((issue) => issue.level === "problem").length,
