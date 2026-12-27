@@ -296,7 +296,7 @@ export function Editor({
 
   // --- Saving ---
 
-  const file = useRef<PlanFile>(loaded.file);
+  const file = useRef<PlanFile | null>(loaded.file);
   const saved = useRef<PlanDocument>(loaded.plan);
   const latest = useRef(stored);
   latest.current = stored;
@@ -315,6 +315,8 @@ export function Editor({
   /** Set when a save was refused because the plan was changed somewhere else. */
   const [conflict, setConflict] = useState(false);
   const [settling, setSettling] = useState(false);
+  /** Set when a save found the plan's file gone, because someone deleted the plan. */
+  const [deleted, setDeleted] = useState(false);
 
   /** Saves whatever isn't saved yet. Resolves once nothing is being written. */
   const save = useCallback((): Promise<void> => {
@@ -328,9 +330,10 @@ export function Editor({
           const writing = latest.current;
           if (writing === refused.current) return;
           setSaveState("saving");
-          file.current = await savePlan(writing, file.current);
+          const written = await savePlan(writing, file.current);
+          file.current = written;
           saved.current = writing;
-          onSavedRef.current({ plan: writing, file: file.current });
+          onSavedRef.current({ plan: writing, file: written });
         }
         refused.current = null;
         setSaveState("saved");
@@ -342,6 +345,16 @@ export function Editor({
         if (error instanceof AdamRMSError && error.code === "CONFLICT") {
           stopped.current = true;
           setConflict(true);
+          return;
+        }
+        // Deleted somewhere else: the member chooses whether to keep what they have as a new plan.
+        if (
+          error instanceof AdamRMSError &&
+          error.code === "NOT_FOUND" &&
+          file.current
+        ) {
+          stopped.current = true;
+          setDeleted(true);
           return;
         }
         const invalid = error instanceof PlanInvalidError;
@@ -372,7 +385,7 @@ export function Editor({
   const settle = async (mine: boolean) => {
     setSettling(true);
     try {
-      const theirs = await loadPlan(file.current.fileUuid);
+      const theirs = file.current && (await loadPlan(file.current.fileUuid));
       if (!theirs) throw new Error("The saved file is no longer a plan.");
       file.current = theirs.file;
       if (!mine) {
@@ -1595,6 +1608,45 @@ export function Editor({
             </Button>
             <Button loading={settling} onClick={() => settle(true)}>
               Keep my plan
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
+      <Modal
+        opened={deleted}
+        onClose={() => {}}
+        withCloseButton={false}
+        closeOnClickOutside={false}
+        closeOnEscape={false}
+        title="This plan was deleted"
+        centered
+      >
+        <Stack gap="sm">
+          <Text size="sm">
+            Someone deleted this plan while you had it open. Your latest changes
+            haven't been saved. Save what you have here as a new plan, or close
+            it.
+          </Text>
+          <Group justify="flex-end">
+            <Button
+              variant="default"
+              onClick={() => {
+                void adamrms().ui.unsaved(false);
+                onClose();
+              }}
+            >
+              Close plan
+            </Button>
+            <Button
+              onClick={() => {
+                // With no file to replace, the next save makes a new one.
+                file.current = null;
+                stopped.current = false;
+                setDeleted(false);
+                void save();
+              }}
+            >
+              Save as new plan
             </Button>
           </Group>
         </Stack>

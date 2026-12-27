@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  ActionIcon,
   Alert,
   Anchor,
   Button,
@@ -7,16 +8,31 @@ import {
   FileButton,
   Group,
   Loader,
+  Menu,
+  Modal,
   Stack,
   Table,
   Text,
+  TextInput,
   Title,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { IconCopy, IconPlus, IconUpload } from "@tabler/icons-react";
-import { adamrms, errorMessage } from "./bridge";
 import {
+  IconCopy,
+  IconDots,
+  IconPencil,
+  IconPlus,
+  IconTrash,
+  IconUpload,
+} from "@tabler/icons-react";
+import { adamrms, AdamRMSError, errorMessage } from "./bridge";
+import {
+  copyName,
+  deletePlan,
+  duplicatePlan,
   loadPlans,
+  ownPictures,
+  renamePlan,
   savePicture,
   savePlan,
   type LoadedPlan,
@@ -31,6 +47,7 @@ import { newPlan } from "./model";
 import { Editor } from "./canvas/Editor";
 import { planFromVenuePlan } from "./adamrms";
 import { LIST_TIPS, Tip } from "./help";
+import { planLinks, revokeLink, type PlanLink } from "./share/links";
 
 /**
  * The record's plans: a project's, or on a location the venue's own, such as its house rig. This
@@ -102,6 +119,101 @@ export default function App() {
     } finally {
       setCreating(false);
     }
+  };
+
+  /** The plan being renamed, and the name typed for it so far. */
+  const [renaming, setRenaming] = useState<{
+    loaded: LoadedPlan;
+    name: string;
+  } | null>(null);
+  /** The plan the member is asked about deleting, with its public links, which stop with it. */
+  const [deleting, setDeleting] = useState<{
+    loaded: LoadedPlan;
+    links: PlanLink[];
+  } | null>(null);
+  const [working, setWorking] = useState(false);
+
+  /** Runs a change to one plan, and reads the list again if someone else changed the plan first. */
+  const change = async (failed: string, run: () => Promise<void>) => {
+    setWorking(true);
+    try {
+      await run();
+      return true;
+    } catch (e) {
+      const conflict = e instanceof AdamRMSError && e.code === "CONFLICT";
+      if (conflict) await reload().catch(() => undefined);
+      notifications.show({
+        color: "red",
+        message: conflict
+          ? `${failed} Someone changed it while this list was open. The list now shows their changes, so try again.`
+          : `${failed} ${errorMessage(e)}`,
+      });
+      return false;
+    } finally {
+      setWorking(false);
+    }
+  };
+
+  const rename = async () => {
+    if (!renaming) return;
+    const name = renaming.name.trim();
+    const done = await change("Couldn't rename the plan.", async () => {
+      const renamed = await renamePlan(renaming.loaded, name);
+      setPlans((all) =>
+        (all ?? []).map((x) => (x.plan.id === renamed.plan.id ? renamed : x)),
+      );
+    });
+    if (done) setRenaming(null);
+  };
+
+  const duplicate = (loaded: LoadedPlan) =>
+    change("Couldn't duplicate the plan.", async () => {
+      const copy = await duplicatePlan(
+        loaded,
+        copyName(
+          loaded.plan.name,
+          (plans ?? []).map(({ plan }) => plan.name),
+        ),
+      );
+      setPlans((all) => [...(all ?? []), copy]);
+    });
+
+  /** Finds the plan's public links, then asks before deleting it. */
+  const askToDelete = (loaded: LoadedPlan) =>
+    change("Couldn't check the plan's public links.", async () => {
+      const { publicLinks, storage } = adamrms().context;
+      const links =
+        publicLinks && storage.app !== "none"
+          ? (await planLinks(loaded.plan.id)).filter(
+              (link) => link.state !== "REVOKED",
+            )
+          : [];
+      setDeleting({ loaded, links });
+    });
+
+  const remove = async () => {
+    if (!deleting) return;
+    const { loaded, links } = deleting;
+    await change("Couldn't delete the plan.", async () => {
+      // Links first: if one can't be revoked the plan stays, so it can still be revoked from Share.
+      for (const link of links) await revokeLink(link);
+      await deletePlan(
+        loaded,
+        // A plan that can't be opened may draw the same pictures, so they're kept.
+        unreadable.length
+          ? []
+          : ownPictures(
+              loaded.plan,
+              (plans ?? [])
+                .filter((x) => x.plan.id !== loaded.plan.id)
+                .map((x) => x.plan),
+            ),
+      );
+      setPlans((all) =>
+        (all ?? []).filter((x) => x.plan.id !== loaded.plan.id),
+      );
+    });
+    setDeleting(null);
   };
 
   /** Opens a plan file drawn elsewhere as a new plan here. Its pictures are saved as files beside it. */
@@ -270,23 +382,138 @@ export default function App() {
               <Table.Th>Name</Table.Th>
               <Table.Th>Fixtures</Table.Th>
               <Table.Th>Scale</Table.Th>
+              {canWrite && <Table.Th w={1} />}
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
-            {plans.map(({ plan }) => (
-              <Table.Tr key={plan.id}>
-                <Table.Td>
-                  <Anchor component="button" onClick={() => open(plan.id)}>
-                    {plan.name}
-                  </Anchor>
-                </Table.Td>
-                <Table.Td>{plan.fixtures.length}</Table.Td>
-                <Table.Td>1:{plan.page.scale}</Table.Td>
-              </Table.Tr>
-            ))}
+            {plans.map((loaded) => {
+              const { plan } = loaded;
+              return (
+                <Table.Tr key={plan.id}>
+                  <Table.Td>
+                    <Anchor component="button" onClick={() => open(plan.id)}>
+                      {plan.name}
+                    </Anchor>
+                  </Table.Td>
+                  <Table.Td>{plan.fixtures.length}</Table.Td>
+                  <Table.Td>1:{plan.page.scale}</Table.Td>
+                  {canWrite && (
+                    <Table.Td>
+                      <Menu position="bottom-end">
+                        <Menu.Target>
+                          <ActionIcon
+                            variant="subtle"
+                            color="gray"
+                            aria-label={`Actions for ${plan.name}`}
+                            disabled={working}
+                          >
+                            <IconDots size={16} />
+                          </ActionIcon>
+                        </Menu.Target>
+                        <Menu.Dropdown>
+                          <Menu.Item
+                            leftSection={<IconPencil size={16} />}
+                            onClick={() =>
+                              setRenaming({ loaded, name: plan.name })
+                            }
+                          >
+                            Rename plan
+                          </Menu.Item>
+                          <Menu.Item
+                            leftSection={<IconCopy size={16} />}
+                            onClick={() => void duplicate(loaded)}
+                          >
+                            Duplicate plan
+                          </Menu.Item>
+                          <Menu.Item
+                            color="red"
+                            leftSection={<IconTrash size={16} />}
+                            onClick={() => void askToDelete(loaded)}
+                          >
+                            Delete plan
+                          </Menu.Item>
+                        </Menu.Dropdown>
+                      </Menu>
+                    </Table.Td>
+                  )}
+                </Table.Tr>
+              );
+            })}
           </Table.Tbody>
         </Table>
       )}
+      <Modal
+        opened={!!renaming}
+        onClose={() => setRenaming(null)}
+        title="Rename plan"
+        centered
+      >
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void rename();
+          }}
+        >
+          <Stack gap="sm">
+            <TextInput
+              label="Name"
+              data-autofocus
+              maxLength={200}
+              value={renaming?.name ?? ""}
+              onChange={(event) =>
+                setRenaming(
+                  (current) =>
+                    current && { ...current, name: event.currentTarget.value },
+                )
+              }
+            />
+            <Group justify="flex-end">
+              <Button variant="default" onClick={() => setRenaming(null)}>
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                loading={working}
+                disabled={!renaming?.name.trim()}
+              >
+                Save
+              </Button>
+            </Group>
+          </Stack>
+        </form>
+      </Modal>
+      <Modal
+        opened={!!deleting}
+        onClose={() => setDeleting(null)}
+        title={`Delete "${deleting?.loaded.plan.name ?? ""}"?`}
+        centered
+      >
+        <Stack gap="sm">
+          <Text size="sm">
+            The plan moves to the trash in Files, where it can be restored for
+            30 days. Pictures that only this plan uses go with it.
+          </Text>
+          {!!deleting?.links.length && (
+            <Text size="sm">
+              {deleting.links.length === 1
+                ? "Its public link stops working at once, and stays off if the plan is restored."
+                : `Its ${deleting.links.length} public links stop working at once, and stay off if the plan is restored.`}
+            </Text>
+          )}
+          <Text size="sm" c="dimmed">
+            Anyone who has the plan open is told when they next change it, and
+            can save what they have as a new plan.
+          </Text>
+          <Group justify="flex-end">
+            <Button variant="default" onClick={() => setDeleting(null)}>
+              Cancel
+            </Button>
+            <Button color="red" loading={working} onClick={() => void remove()}>
+              Delete plan
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
     </Stack>
   );
 }
