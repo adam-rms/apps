@@ -7,6 +7,7 @@
 // sheet's scale to get millimetres in the plan.
 //
 // Only attributes style the drawing, never CSS: the PDF is made from the attributes alone.
+import { PLAN_FONT_FAMILY } from "../font";
 import { labelText } from "./cells";
 import {
   noteBox,
@@ -44,7 +45,7 @@ import {
   type Layout,
 } from "./layout";
 
-export const FONT = "Helvetica, Arial, sans-serif";
+export const FONT = PLAN_FONT_FAMILY;
 const GREY = "#adb5bd";
 export const SELECTED = "#228be6";
 

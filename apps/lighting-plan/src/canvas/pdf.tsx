@@ -1,12 +1,13 @@
 // The plan as a PDF: one sheet at the page's size, drawn to its scale as lines and text, not as
 // a picture, so it stays sharp at any size and its lengths can be measured.
 //
-// It's made from the same SVG the editor shows (PlanDrawing.tsx). jsPDF's own Helvetica is used
-// for text, so no font has to be loaded.
+// It's made from the same SVG the editor shows (PlanDrawing.tsx), with the plan's own font put in
+// the file, so its text reads the same wherever it's opened.
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { jsPDF } from "jspdf";
 import "svg2pdf.js";
+import { usePlanFont } from "../font";
 import type { PlanDocument } from "../model";
 import { PlanDrawing, planTransform } from "./PlanDrawing";
 import { Sheet } from "./Sheet";
@@ -97,6 +98,7 @@ export async function planPdf(
     compress: true,
   });
   doc.setProperties({ title: sheets[0].plan.name, creator: "AdamRMS" });
+  usePlanFont(doc);
 
   // svg2pdf reads the elements' attributes from the page, so each is drawn out of sight first.
   const holder = document.createElement("div");
@@ -157,6 +159,7 @@ export async function tiledPdf(
         else {
           doc = new jsPDF({ unit: "mm", format, orientation, compress: true });
           doc.setProperties({ title: printed.plan.name, creator: "AdamRMS" });
+          usePlanFont(doc);
         }
         const m = TILE_MARGIN;
         const right = m + grid.printWidth;

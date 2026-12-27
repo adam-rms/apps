@@ -1,7 +1,7 @@
 // Text for the plan's picture. The App's functions run where no font can be loaded, so the
-// letters are drawn from outlines kept in glyphs.ts: Arimo, a font made to Helvetica's widths.
-// The editor and its PDF set text in Helvetica, so a word is as wide here as it is there, which
-// matters when the picture is used to judge whether labels overlap.
+// letters are drawn from outlines kept in glyphs.ts: Arimo, the font the editor and its PDF use.
+// So a word is as wide here as it is there, which matters when the picture is used to judge
+// whether labels overlap.
 import { BOLD, REGULAR, type Glyphs } from "./glyphs";
 import { flattenPath } from "./path";
 
@@ -10,7 +10,7 @@ export interface TextStyle {
   italic?: boolean;
 }
 
-// Italic is the upright outline leant over, as Helvetica's own oblique is. It keeps its widths.
+// Italic is the upright outline leant over, which keeps its widths: Arimo.s own italic has them too.
 const LEAN = Math.tan((12 * Math.PI) / 180);
 
 /** Drawn for a character the outlines don't cover: an empty box, as wide as a digit. */
