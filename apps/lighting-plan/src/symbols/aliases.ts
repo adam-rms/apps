@@ -39,6 +39,8 @@ const s4 = (degrees: number) => [
   ...S4,
   ...PROFILE,
   `S4 ${degrees}`,
+  `Source 4 ${degrees}`,
+  `Source Four ${degrees}`,
   `${degrees} degree`,
   `${degrees} deg`,
   `S4 ${degrees} degree`,
@@ -1773,3 +1775,62 @@ export const ALIASES: Record<string, string[]> = {
     "1500 W cyc",
   ],
 };
+
+const LENSES = [
+  "5",
+  "10",
+  "14",
+  "19",
+  "26",
+  "36",
+  "50",
+  "70",
+  "90",
+  "15-30",
+  "25-50",
+];
+for (const lens of LENSES) {
+  const zoom = lens.includes("-");
+  const key = zoom ? `zoom-${lens}` : lens;
+  const kind = zoom ? ["LED zoom profile", "zoom profile"] : [];
+  ALIASES[`etc-colorsource-spot-${key}`] = [
+    `ColorSource Spot ${lens}`,
+    `Colour Source Spot ${lens}`,
+    `CS Spot ${lens}`,
+    `CSSPOT ${lens}`,
+    `ColorSource ${lens}`,
+    "ColorSource Spot",
+    "Colour Source Spot",
+    "CS Spot",
+    "LED profile",
+    "LED leko",
+    ...kind,
+  ];
+  ALIASES[`etc-source-4wrd-${key}`] = [
+    `Source 4WRD ${lens}`,
+    `Source Forward ${lens}`,
+    `S4WRD ${lens}`,
+    `4WRD ${lens}`,
+    `Source Four LED retrofit ${lens}`,
+    "Source 4WRD",
+    "Source Forward",
+    "S4WRD",
+    "4WRD",
+    "LED profile",
+    "LED leko",
+    ...kind,
+  ];
+}
+for (const size of ["22", "40", "60"])
+  ALIASES[`etc-desire-d${size}`] = [
+    `Desire D${size}`,
+    `Selador Desire D${size}`,
+    `Selador D${size}`,
+    `D${size} Lustr`,
+    `D${size} Vivid`,
+    `D${size} Studio`,
+    "Desire",
+    "Selador",
+    "LED PAR",
+    "LED wash",
+  ];

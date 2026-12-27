@@ -2232,3 +2232,163 @@ export const BRANDED: LibraryEntry[] = [
     note: "The single-cell unit.",
   },
 ];
+
+// --- More ETC, at the overall sizes in the maker's CAD drawing of its fixtures ---
+const CS_SPOT =
+  "https://www.fullcompass.com/common/files/46176-ColorSourceSpotDataSheet.pdf";
+const S4WRD =
+  "https://www.fullcompass.com/common/files/46515-S4WRDIIDatasheet.pdf";
+// Each lens tube, and how long the whole light is with it: ColorSource Spot, then Source 4WRD.
+const LENS_TUBES: [string, number, number, number?][] = [
+  ["5", 975, 909, 327],
+  ["10", 765, 694, 276],
+  ["14", 706, 616],
+  ["19", 681, 599],
+  ["26", 681, 599],
+  ["36", 681, 599],
+  ["50", 681, 599],
+  ["70", 570, 514],
+  ["90", 569, 492],
+  ["15-30", 819, 755],
+  ["25-50", 629, 567],
+];
+const lensTube = (lens: string) => {
+  const zoom = lens.includes("-");
+  const [low, high] = lens.split("-").map(Number);
+  return {
+    key: zoom ? `zoom-${lens}` : lens,
+    label: zoom ? `Zoom ${lens}°` : `${lens}°`,
+    short: zoom ? `Z ${lens}` : lens,
+    angles: zoom
+      ? { zoom: [low, high] as [number, number] }
+      : { fieldAngle: low },
+  };
+};
+
+BRANDED.push(
+  ...LENS_TUBES.map(([lens, length, , lensWidth]): LibraryEntry => {
+    const tube = lensTube(lens);
+    return {
+      key: `etc-colorsource-spot-${tube.key}`,
+      name: `ETC ColorSource Spot ${tube.label}`,
+      shortName: `CS Spot ${tube.short}`,
+      manufacturer: "ETC",
+      category: "profile",
+      draw: {
+        family: "profile",
+        length,
+        width: 269,
+        lensWidth,
+        led: true,
+        zoom: lens.includes("-"),
+      },
+      sizeFrom: "diagram",
+      weightKg: 7.7,
+      wattage: 147,
+      lamp: "RGB-L LED",
+      ...tube.angles,
+      modes: [
+        { name: "5ch", addresses: 5 },
+        { name: "RGB", addresses: 3 },
+        { name: "1ch", addresses: 1 },
+        { name: "Direct", addresses: 6 },
+      ],
+      sources: [
+        {
+          url: CS_SPOT,
+          gives: "weight with its shutter barrel, typical power, DMX modes",
+        },
+        ETC_CAD,
+      ],
+      note: "The weight is without a lens tube.",
+    };
+  }),
+  ...LENS_TUBES.map(([lens, , length, lensWidth]): LibraryEntry => {
+    const tube = lensTube(lens);
+    return {
+      key: `etc-source-4wrd-${tube.key}`,
+      name: `ETC Source 4WRD ${tube.label}`,
+      shortName: `4WRD ${tube.short}`,
+      manufacturer: "ETC",
+      category: "profile",
+      draw: {
+        family: "profile",
+        length,
+        width: 262,
+        lensWidth,
+        led: true,
+        zoom: lens.includes("-"),
+      },
+      sizeFrom: "diagram",
+      wattage: 150,
+      lamp: "White LED",
+      ...tube.angles,
+      modes: [{ name: "Intensity", addresses: 1 }],
+      sources: [{ url: S4WRD, gives: "typical power, DMX control" }, ETC_CAD],
+    };
+  }),
+  {
+    key: "etc-desire-d22",
+    name: "ETC Desire D22",
+    shortName: "D22",
+    manufacturer: "ETC",
+    category: "par",
+    draw: { family: "ledPar", length: 210, width: 196 },
+    sizeFrom: "diagram",
+    weightKg: 3.13,
+    wattage: 56.5,
+    lamp: "22 LEDs",
+    modes: [
+      { name: "Direct", addresses: 9 },
+      { name: "HSI", addresses: 5 },
+      { name: "HSIC", addresses: 6 },
+      { name: "RGB", addresses: 5 },
+      { name: "Studio", addresses: 3 },
+    ],
+    sources: [
+      {
+        url: "https://www.fullcompass.com/common/files/48359-D22Datasheet.pdf",
+        gives: "weight, power, LEDs, DMX modes",
+      },
+      ETC_CAD,
+    ],
+    note: "Drawn as the portable version, with its yoke.",
+  },
+  {
+    key: "etc-desire-d40",
+    name: "ETC Desire D40",
+    shortName: "D40",
+    manufacturer: "ETC",
+    category: "par",
+    draw: { family: "ledPar", length: 264, width: 215 },
+    sizeFrom: "diagram",
+    lamp: "40 LEDs",
+    sources: [ETC_CAD],
+  },
+  {
+    key: "etc-desire-d60",
+    name: "ETC Desire D60",
+    shortName: "D60",
+    manufacturer: "ETC",
+    category: "par",
+    draw: { family: "ledPar", length: 290, width: 251 },
+    sizeFrom: "diagram",
+    weightKg: 8.7,
+    wattage: 161,
+    lamp: "60 LEDs",
+    modes: [
+      { name: "Studio", addresses: 6 },
+      { name: "Direct", addresses: 10 },
+      { name: "HSI", addresses: 6 },
+      { name: "HSIC", addresses: 7 },
+      { name: "RGB", addresses: 6 },
+    ],
+    sources: [
+      {
+        url: "https://www.fullcompass.com/common/files/46350-DesireD60DataSheet.pdf",
+        gives: "weight, power, LEDs, DMX modes of the Studio HD",
+      },
+      ETC_CAD,
+    ],
+  },
+);
