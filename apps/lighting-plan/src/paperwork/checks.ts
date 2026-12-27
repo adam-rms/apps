@@ -49,6 +49,9 @@ function groupBy<T>(items: T[], key: (item: T) => string): Map<string, T[]> {
   return groups;
 }
 
+/** The most overlapping pairs listed one by one for a universe. */
+const MOST_OVERLAPS = 20;
+
 export function checkPlan(plan: PlanDocument): Issue[] {
   const issues: Issue[] = [];
   const rows = planRows(plan);
@@ -94,6 +97,11 @@ export function checkPlan(plan: PlanDocument): Issue[] {
     String(a.universe),
   )) {
     const sorted = [...inUniverse].sort((a, b) => a.first - b.first);
+    // A run of fixtures left on one address overlaps in every pair. The first few pairs are
+    // listed, and the rest are counted, so the list stays one someone can read.
+    let listed = 0;
+    let more = 0;
+    const others = new Set<string>();
     for (let i = 0; i < sorted.length; i++)
       for (let j = i + 1; j < sorted.length; j++) {
         const [a, b] = [sorted[i], sorted[j]];
@@ -104,6 +112,12 @@ export function checkPlan(plan: PlanDocument): Issue[] {
           a.row.fixture.channel !== "" &&
           a.row.fixture.channel === b.row.fixture.channel;
         if (samePatch) continue;
+        if (listed >= MOST_OVERLAPS) {
+          more++;
+          others.add(a.row.fixture.id).add(b.row.fixture.id);
+          continue;
+        }
+        listed++;
         issues.push({
           kind: "ADDRESS_OVERLAP",
           level: "problem",
@@ -111,6 +125,13 @@ export function checkPlan(plan: PlanDocument): Issue[] {
           fixtureIds: ids([a.row, b.row]),
         });
       }
+    if (more)
+      issues.push({
+        kind: "ADDRESS_OVERLAP",
+        level: "problem",
+        message: `${more} more ${more === 1 ? "pair" : "pairs"} of fixtures overlap in universe ${universe}.`,
+        fixtureIds: [...others],
+      });
   }
 
   const missing = (

@@ -724,6 +724,30 @@ describe("readability", () => {
   });
 });
 
+describe("many fixtures left on one address", () => {
+  it("lists the first overlapping pairs and counts the rest", () => {
+    const plan = rig();
+    const first = plan.fixtures[0];
+    const crowd = planDocumentSchema.parse({
+      ...plan,
+      fixtures: Array.from({ length: 40 }, (_, i) => ({
+        ...first,
+        id: `crowd-${i}`,
+        channel: String(i + 1),
+        universe: 7,
+        address: 1,
+      })),
+    });
+    const overlaps = checkPlan(crowd).filter(
+      (issue) => issue.kind === "ADDRESS_OVERLAP",
+    );
+    expect(overlaps).toHaveLength(21);
+    expect(overlaps.at(-1)!.message).toBe(
+      "760 more pairs of fixtures overlap in universe 7.",
+    );
+  });
+});
+
 describe("fixtures with several cells", () => {
   /** The rig with a four-cell batten on LX 2, its cells on channels 31 to 34 from address 2/201. */
   function withBatten(): PlanDocument {
@@ -783,6 +807,26 @@ describe("fixtures with several cells", () => {
       ],
     });
   }
+
+  it("counts a fixture once in a custom report's totals, and shares its wattage between its cells", () => {
+    const plan = withBatten();
+    const report = buildCustomReport(plan, {
+      ...newLayout("x"),
+      columns: ["channel", "wattage"],
+      groupBy: "type",
+      totals: true,
+    });
+    const batten = report.sections.find(
+      (section) => section.heading === "Type: Batten",
+    )!;
+    expect(batten.rows.map((row) => row[1])).toEqual([
+      "500",
+      "500",
+      "500",
+      "500",
+    ]);
+    expect(batten.footer).toEqual(["1 fixture", "2000"]);
+  });
 
   it("gives each cell a row in the hookup, address schedule and patch", () => {
     const plan = withBatten();

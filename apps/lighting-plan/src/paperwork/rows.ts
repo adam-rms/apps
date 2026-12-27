@@ -190,6 +190,14 @@ const column = (
 const number = (value: number | null | undefined) =>
   value === null || value === undefined ? "" : String(value);
 
+/** A fixture's wattage or weight, or for one cell of several its share, so a column adds up to its total. */
+const shared = (row: Row, value: number | null | undefined) =>
+  number(
+    value === null || value === undefined
+      ? value
+      : Math.round(value * row.share * 10) / 10,
+  );
+
 export const COLUMNS: Column[] = [
   column("position", "Position", (row) => row.position?.name ?? ""),
   column("unit", "Unit", (row) =>
@@ -213,14 +221,19 @@ export const COLUMNS: Column[] = [
   column("notes", "Notes", (row) => row.fixture.notes),
   column("inUse", "In use", (row) => (row.fixture.inUse ? "Yes" : "Spare")),
   {
-    ...column("wattage", "Wattage", (row) => number(row.type?.wattage), false),
+    ...column(
+      "wattage",
+      "Wattage",
+      (row) => shared(row, row.type?.wattage),
+      false,
+    ),
     total: (row) => (row.type?.wattage ?? 0) * row.share,
   },
   {
     ...column(
       "weight",
       "Weight (kg)",
-      (row) => number(row.type?.weightKg),
+      (row) => shared(row, row.type?.weightKg),
       false,
     ),
     total: (row) => (row.type?.weightKg ?? 0) * row.share,

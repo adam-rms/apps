@@ -620,12 +620,17 @@ export function buildCustomReport(
     [...(group ? [group.key] : []), ...layout.sortBy],
     all,
   );
+  // A fixture with several cells has a row for each, and is still one fixture.
+  const fixtureCount = (of: Row[]) => {
+    const count = new Set(of.map((row) => row.fixture.id)).size;
+    return `${count} ${count === 1 ? "fixture" : "fixtures"}`;
+  };
   const totals = (of: Row[]) =>
     columns.map((column, index) =>
       column.total
         ? String(round(sum(of, column.total)))
         : index === 0
-          ? `${of.length} ${of.length === 1 ? "fixture" : "fixtures"}`
+          ? fixtureCount(of)
           : "",
     );
   return {

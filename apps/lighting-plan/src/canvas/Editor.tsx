@@ -396,7 +396,16 @@ export function Editor({
   };
 
   useEffect(() => {
-    if (stored === saved.current || readOnly || stopped.current) return;
+    if (readOnly || stopped.current) return;
+    if (stored === saved.current) {
+      // Back at what's saved, such as after an undo: nothing is waiting any more.
+      if (!saving.current) {
+        setSaveState("saved");
+        notifications.hide(SAVE_FAILED);
+        void adamrms().ui.unsaved(false);
+      }
+      return;
+    }
     setSaveState("unsaved");
     void adamrms().ui.unsaved(true);
     const timer = setTimeout(() => void save(), 1200);
