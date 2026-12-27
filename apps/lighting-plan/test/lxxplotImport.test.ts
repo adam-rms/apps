@@ -8,7 +8,7 @@ const source = readFileSync(
   new URL("./example.lxxplot", import.meta.url),
   "utf8",
 );
-const { plan, pendingBackdrops, warnings } = importLxxplot(source);
+const { plan, pendingBackdrops, warnings, symbols } = importLxxplot(source);
 const layerId = (name: string) =>
   plan.layers.find((layer) => layer.name === name)!.id;
 
@@ -158,7 +158,12 @@ describe("importLxxplot", () => {
       frameSize: "185mm",
       modes: [],
     });
-    expect(fresnel.symbol.key).toBeNull();
+    // A 1 kW fresnel the library doesn't know by name gets the symbol for its class.
+    expect(fresnel.symbol.key).toBe("generic-fresnel-1200");
+    expect(fresnel.symbol.path).not.toBe("");
+    expect(led.symbol.key).toBe("generic-par-led");
+    // A type the file doesn't describe has nothing to go on, so it's a plain box.
+    expect(unknown.symbol.key).toBeNull();
     expect(led.modes).toEqual([{ name: "4ch", addresses: 3 }]);
     expect(unknown).toMatchObject({
       id: "missing-type",
@@ -226,6 +231,30 @@ describe("importLxxplot", () => {
       rotation: 90,
     });
     expect(picture.backdrop.widthMm).toBeCloseTo(3527.8, 0);
+  });
+
+  it("says how each type in use found its symbol", () => {
+    // Only the fresnel has a fixture of a type the file describes.
+    expect(symbols).toEqual([
+      {
+        typeId: "fres-1k",
+        name: "Example 1kW Fresnel",
+        fixtures: 1,
+        how: "generic",
+        symbolKey: "generic-fresnel-1200",
+      },
+    ]);
+    // A type nothing fits is named, so the member knows to choose its symbol.
+    const odd = importLxxplot(
+      source
+        .replace("<kind>fres</kind>", "<kind>misc</kind>")
+        .replace("Example 1kW Fresnel", "Glitter cannon"),
+    );
+    expect(odd.symbols[0]).toMatchObject({ how: "none", symbolKey: null });
+    expect(odd.plan.fixtureTypes[0].symbol.key).toBeNull();
+    expect(odd.warnings.join(" ")).toContain(
+      'The symbol library has nothing for "Glitter cannon", so it\'s drawn as a plain box.',
+    );
   });
 
   it("says what it couldn't bring across", () => {
