@@ -30,6 +30,17 @@ Lengths are millimetres in the real world. The origin is where the centre line m
 
 A saved plan is `{ format: "adamrms-lighting-plan", version, plan }`. Raise `PLAN_VERSION` when an older version of the App couldn't read what this one writes: it then refuses to open the plan, so it can't save over what it doesn't understand.
 
+## Paperwork
+
+`src/paperwork` makes a plan's paperwork from the plan document alone, so it works with or without the drawing.
+
+- **The fixture table:** every fixture as a row to sort, search and change. Choosing a cell edits it, Tab moves along the row and Enter moves down. Several fixtures can have one field set at once, or a field numbered in sequence. Addresses step by each fixture's address count.
+- **Reports** (`reports.ts`): channel hookup, instrument schedule, address and dimmer schedule with free addresses, equipment list, circuit schedule, colour cut list, gobo and accessory list, position summary and patch, plus custom reports with chosen columns, sorting, grouping and totals. Each is built once as a table of text, which the screen, the CSV (`csv.ts`) and the PDF (`pdf.ts`) all draw from.
+- **Checks** (`checks.ts`): shared channels, overlapping addresses, a fixture running past address 512, fixtures with no channel, address, mode, unit or position, and a position over its safe working load.
+- **Edits are functions** (`edits.ts`): each takes a plan and returns a new one. `<Paperwork>` hands the changed plan to `onChange` with a few words on what changed, so whatever holds the open plan keeps it as one undo step, and it shares the selected fixtures' ids with the drawing.
+
+Custom report layouts are kept in the App's own values (`storage.app`), so an organisation's members share them.
+
 ## Working on it
 
 ```bash

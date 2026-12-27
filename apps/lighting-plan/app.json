@@ -24,6 +24,7 @@
         "record": "project",
         "entry": "index.html",
         "storage": {
+          "app": "read-write",
           "files": "read-write",
           "venueFiles": "read"
         }
@@ -34,6 +35,7 @@
         "record": "location",
         "entry": "index.html",
         "storage": {
+          "app": "read-write",
           "files": "read-write"
         }
       }
