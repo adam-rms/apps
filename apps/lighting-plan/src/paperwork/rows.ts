@@ -7,6 +7,7 @@ import type {
   Point,
   Position,
 } from "../model";
+import { cellsOf, joined } from "../canvas/cells";
 
 export interface Row {
   fixture: Fixture;
@@ -15,6 +16,13 @@ export interface Row {
   position: Position | undefined;
   /** Where its position comes in the plan's list, for sorting. After every position if it has none. */
   positionIndex: number;
+  /**
+   * Which cell of its fixture this row is, from 1, when the fixture's type has several cells and
+   * the rows are one for each (`cellRows`). Null for a row that stands for the whole fixture.
+   */
+  cell: number | null;
+  /** The share of the fixture's wattage and weight this row carries: a quarter for one cell of four. */
+  share: number;
 }
 
 export function planRows(plan: PlanDocument): Row[] {
@@ -31,12 +39,40 @@ export function planRows(plan: PlanDocument): Row[] {
       type: types.get(fixture.typeId),
       position: found?.position,
       positionIndex: found?.index ?? plan.positions.length,
+      cell: null,
+      share: 1,
     };
   });
 }
 
-/** How many DMX addresses a fixture takes: its mode's count, or 1 for a dimmed lantern. */
-export function footprint({ fixture, type }: Row): number {
+/** How many separately controlled cells a row's fixture has. */
+export const cellCount = (row: Row) => row.type?.cells ?? 1;
+
+/**
+ * One row for each thing a channel controls: a fixture, or each cell of a fixture with several,
+ * such as each circuit of a batten. A cell's row carries that cell's channel, dimmer, circuit,
+ * address and colour in place of the fixture's own, so a report reads either the same way.
+ */
+export function cellRows(plan: PlanDocument): Row[] {
+  return planRows(plan).flatMap((row) => {
+    const count = cellCount(row);
+    if (count === 1) return [row];
+    return cellsOf(row.fixture, count).map((cell, index) => ({
+      ...row,
+      fixture: { ...row.fixture, ...cell },
+      cell: index + 1,
+      share: 1 / count,
+    }));
+  });
+}
+
+/**
+ * How many DMX addresses a row takes: its fixture's mode's count, or 1 for a dimmed lantern. Each
+ * cell of a fixture with several takes one, so the whole fixture takes one for each cell.
+ */
+export function footprint(row: Row): number {
+  const { fixture, type } = row;
+  if (cellCount(row) > 1) return row.cell === null ? cellCount(row) : 1;
   const modes = type?.modes ?? [];
   const mode =
     modes.find((mode) => mode.name === fixture.mode) ??
@@ -46,6 +82,41 @@ export function footprint({ fixture, type }: Row): number {
 
 /** A fixture with an address and no universe is in universe 1. */
 export const universeOf = (fixture: Fixture) => fixture.universe ?? 1;
+
+/**
+ * What a row shows for a field each cell has its own of. A row for a whole fixture with several
+ * cells shows them all, a run of numbers as "11-14".
+ */
+function cellValue(
+  row: Row,
+  field: "channel" | "dimmer" | "circuit" | "colour",
+) {
+  if (row.cell !== null || cellCount(row) === 1) return row.fixture[field];
+  return joined(
+    cellsOf(row.fixture, cellCount(row)).map((cell) => cell[field]),
+  );
+}
+
+function rowAddress(row: Row): string {
+  if (row.cell !== null || cellCount(row) === 1)
+    return addressText(row.fixture);
+  const cells = cellsOf(row.fixture, cellCount(row)).filter(
+    (cell) => cell.address !== null,
+  );
+  const universes = new Set(cells.map((cell) => cell.universe ?? 1));
+  return universes.size === 1
+    ? `${[...universes][0]}/${joined(cells.map((cell) => String(cell.address)))}`
+    : joined(cells.map((cell) => `${cell.universe ?? 1}/${cell.address}`));
+}
+
+/** The fields each cell of a fixture has its own of. */
+export const CELL_COLUMNS: ColumnKey[] = [
+  "channel",
+  "dimmer",
+  "circuit",
+  "address",
+  "colour",
+];
 
 /** "2/101", the way an address is written with its universe. */
 export function addressText(fixture: Fixture): string {
@@ -121,16 +192,18 @@ const number = (value: number | null | undefined) =>
 
 export const COLUMNS: Column[] = [
   column("position", "Position", (row) => row.position?.name ?? ""),
-  column("unit", "Unit", (row) => row.fixture.unit),
+  column("unit", "Unit", (row) =>
+    (row.fixture.unit + (row.cell === null ? "" : ` cell ${row.cell}`)).trim(),
+  ),
   column("type", "Type", (row) => row.type?.name ?? ""),
   column("purpose", "Purpose", (row) => row.fixture.purpose),
-  column("channel", "Channel", (row) => row.fixture.channel),
-  column("dimmer", "Dimmer", (row) => row.fixture.dimmer),
-  column("address", "Address", (row) => addressText(row.fixture)),
+  column("channel", "Channel", (row) => cellValue(row, "channel")),
+  column("dimmer", "Dimmer", (row) => cellValue(row, "dimmer")),
+  column("address", "Address", rowAddress),
   column("mode", "Mode", (row) => row.fixture.mode),
   column("addresses", "Addresses", (row) => String(footprint(row)), false),
-  column("circuit", "Circuit", (row) => row.fixture.circuit),
-  column("colour", "Colour", (row) => row.fixture.colour),
+  column("circuit", "Circuit", (row) => cellValue(row, "circuit")),
+  column("colour", "Colour", (row) => cellValue(row, "colour")),
   column("frost", "Frost", (row) => row.fixture.frost),
   column("gobo", "Gobo", (row) => row.fixture.gobo),
   column("accessories", "Accessories", (row) =>
@@ -141,7 +214,7 @@ export const COLUMNS: Column[] = [
   column("inUse", "In use", (row) => (row.fixture.inUse ? "Yes" : "Spare")),
   {
     ...column("wattage", "Wattage", (row) => number(row.type?.wattage), false),
-    total: (row) => row.type?.wattage ?? 0,
+    total: (row) => (row.type?.wattage ?? 0) * row.share,
   },
   {
     ...column(
@@ -150,7 +223,7 @@ export const COLUMNS: Column[] = [
       (row) => number(row.type?.weightKg),
       false,
     ),
-    total: (row) => row.type?.weightKg ?? 0,
+    total: (row) => (row.type?.weightKg ?? 0) * row.share,
   },
 ];
 

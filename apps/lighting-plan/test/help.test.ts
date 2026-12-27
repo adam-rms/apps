@@ -18,6 +18,7 @@ const TOOLS = [
   "rectangle",
   "ellipse",
   "note",
+  "dimension",
 ];
 
 function plan() {

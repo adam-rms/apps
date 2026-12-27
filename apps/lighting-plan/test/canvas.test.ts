@@ -1,3 +1,4 @@
+import { TILE_OVERLAP, tiling } from "../src/canvas/tiles";
 import {
   cellsOf,
   joined,
@@ -587,5 +588,32 @@ describe("cells of a fixture", () => {
     expect(cellLabelText(changed, "colour")).toBe("L201, L106");
     expect(cellLabelText(changed, "channel")).toBe("11, 20");
     expect(joined(["", "5", ""])).toBe("5");
+  });
+});
+
+describe("a sheet across several pages", () => {
+  it("covers the whole sheet, each page repeating the edge of the last", () => {
+    // A1 landscape on A4.
+    const grid = tiling(841, 594, [210, 297]);
+    expect(grid.tiles).toHaveLength(grid.rows * grid.columns);
+    const first = grid.tiles[0];
+    const last = grid.tiles[grid.tiles.length - 1];
+    expect(first.x).toBeLessThanOrEqual(0);
+    expect(first.y).toBeLessThanOrEqual(0);
+    expect(last.x + grid.printWidth).toBeGreaterThanOrEqual(841);
+    expect(last.y + grid.printHeight).toBeGreaterThanOrEqual(594);
+    expect(grid.tiles[1].x - first.x).toBe(grid.printWidth - TILE_OVERLAP);
+  });
+
+  it("turns the paper whichever way needs fewer pages", () => {
+    // A3 landscape fits two A4 pages upright, not three turned.
+    const grid = tiling(420, 297, [210, 297]);
+    expect(grid.tiles.length).toBeLessThanOrEqual(4);
+    const other = tiling(297, 420, [210, 297]);
+    expect(other.tiles).toHaveLength(grid.tiles.length);
+  });
+
+  it("puts a sheet that fits on one page", () => {
+    expect(tiling(150, 100, [210, 297]).tiles).toHaveLength(1);
   });
 });

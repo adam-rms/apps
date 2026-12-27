@@ -60,7 +60,8 @@ export function CanvasHint({
             position: "absolute",
             left: 0,
             right: 0,
-            bottom: 12,
+            // Above the list of sheets, which sits in the bottom left corner.
+            bottom: 44,
             display: "flex",
             justifyContent: "center",
             padding: "0 12px",

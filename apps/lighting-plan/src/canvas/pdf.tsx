@@ -11,6 +11,7 @@ import type { PlanDocument } from "../model";
 import { PlanDrawing, planTransform } from "./PlanDrawing";
 import { Sheet } from "./Sheet";
 import { sheet, type Layout } from "./layout";
+import { TILE_MARGIN, TILE_OVERLAP, tiling } from "./tiles";
 
 const PREFIX = "print-";
 
@@ -124,6 +125,99 @@ export async function planPdf(
     holder.remove();
   }
   return doc.output("arraybuffer");
+}
+
+/**
+ * Draws sheets at their true scale across pages of a smaller paper, to tape together. Each page
+ * repeats the edge of its neighbours, has marks to trim and line up by, and says where it goes.
+ */
+export async function tiledPdf(
+  sheets: PrintSheet[],
+  paper: keyof typeof FIT_PAPER,
+  images?: Readonly<Record<string, string>>,
+): Promise<ArrayBuffer> {
+  let doc: jsPDF | undefined;
+  const holder = document.createElement("div");
+  holder.style.cssText =
+    "position:fixed;left:-99999px;top:0;width:0;height:0;overflow:hidden";
+  document.body.appendChild(holder);
+  const root = createRoot(holder);
+  try {
+    for (const printed of sheets) {
+      const { widthPaperMm: width, heightPaperMm: height } = printed.plan.page;
+      const grid = tiling(width, height, FIT_PAPER[paper]);
+      const format = [grid.pageWidth, grid.pageHeight];
+      const orientation =
+        grid.pageWidth > grid.pageHeight ? "landscape" : "portrait";
+      flushSync(() =>
+        root.render(<PrintedSheet {...printed} images={images} />),
+      );
+      for (const tile of grid.tiles) {
+        if (doc) doc.addPage(format, orientation);
+        else {
+          doc = new jsPDF({ unit: "mm", format, orientation, compress: true });
+          doc.setProperties({ title: printed.plan.name, creator: "AdamRMS" });
+        }
+        const m = TILE_MARGIN;
+        const right = m + grid.printWidth;
+        const bottom = m + grid.printHeight;
+        doc.saveGraphicsState();
+        doc.rect(m, m, grid.printWidth, grid.printHeight, null);
+        doc.clip();
+        doc.discardPath();
+        await doc.svg(holder.firstElementChild!, {
+          x: m - tile.x,
+          y: m - tile.y,
+          width,
+          height,
+        });
+        doc.restoreGraphicsState();
+
+        // Corner marks show where to trim. A tick where the next page's edge lies shows where
+        // to lay it.
+        doc.setDrawColor(0);
+        doc.setLineWidth(0.2);
+        const tick = 5;
+        for (const x of [m, right]) {
+          doc.line(x, m - tick, x, m - 1);
+          doc.line(x, bottom + 1, x, bottom + tick);
+        }
+        for (const y of [m, bottom]) {
+          doc.line(m - tick, y, m - 1, y);
+          doc.line(right + 1, y, right + tick, y);
+        }
+        doc.setDrawColor(120);
+        if (tile.column < grid.columns) {
+          const x = right - TILE_OVERLAP;
+          doc.line(x, m - tick, x, m - 1);
+          doc.line(x, bottom + 1, x, bottom + tick);
+        }
+        if (tile.row < grid.rows) {
+          const y = bottom - TILE_OVERLAP;
+          doc.line(m - tick, y, m - 1, y);
+          doc.line(right + 1, y, right + tick, y);
+        }
+        doc.setFontSize(7);
+        doc.setTextColor(90);
+        doc.text(
+          [
+            printed.plan.name,
+            printed.number ? `Sheet ${printed.number}` : "",
+            `Row ${tile.row} of ${grid.rows}, column ${tile.column} of ${grid.columns}`,
+            "Print at 100%",
+          ]
+            .filter(Boolean)
+            .join("   "),
+          m + tick + 2,
+          m - 3,
+        );
+      }
+    }
+  } finally {
+    root.unmount();
+    holder.remove();
+  }
+  return doc!.output("arraybuffer");
 }
 
 /** Offers a file to the browser to save. */

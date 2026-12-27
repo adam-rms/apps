@@ -63,6 +63,7 @@ import { FIELD_NAMES, PLACES, placeLabel, placeOf, type Place } from "./labels";
 import { formatLength, parseLength, type Units } from "./units";
 import { renumberUnits } from "../paperwork/edits";
 import { FIXTURE_FIELDS } from "../model";
+import { BUTTON_TIPS, Tip } from "../help";
 import { fixturePlace, positionsById, sheet, type Layout } from "./layout";
 import { FixtureStock } from "../adamrms/FixtureStock";
 import type { Fault } from "../adamrms/faults";
@@ -230,6 +231,8 @@ export interface InspectorProps {
   onDelete: () => void;
   /** Starts measuring a backdrop between two points, to set its scale. */
   onScaleBackdrop: (id: string) => void;
+  /** Starts one of the organisation's own symbols from the shapes selected, when that can be done. */
+  onSaveAsSymbol?: () => void;
   /** The layer new things go on. */
   layerId: string;
   onLayer: (id: string) => void;
@@ -412,6 +415,7 @@ function Layers({
 function Selected(props: InspectorProps) {
   const { plan, layout, selection, onChange, onDuplicate, onDelete, readOnly } =
     props;
+  const { onSaveAsSymbol } = props;
   const chosen = new Set(selection);
   const fixtures = plan.fixtures.filter((f) => chosen.has(f.id));
   const positions = plan.positions.filter((p) => chosen.has(p.id));
@@ -582,6 +586,17 @@ function Selected(props: InspectorProps) {
             >
               Ungroup
             </Button>
+            {onSaveAsSymbol && (
+              <Tip {...BUTTON_TIPS.saveAsSymbol}>
+                <Button
+                  size="compact-xs"
+                  variant="default"
+                  onClick={onSaveAsSymbol}
+                >
+                  Save as symbol
+                </Button>
+              </Tip>
+            )}
           </Group>
           <Select
             label="Layer"
