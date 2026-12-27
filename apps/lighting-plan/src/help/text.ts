@@ -439,7 +439,6 @@ export const GUIDE: GuideSection[] = [
     id: "venue-plans",
     title: "The list of plans",
     body: [
-      "On the list of plans, the menu at the end of each row renames, duplicates or deletes a plan. A deleted plan moves to the trash in Files, where it can be restored for 30 days. Its public links stop working at once.",
       "A plan saved on a location belongs to the venue, such as its house rig. On a project at that location, **Start from** copies it as the project's own plan, so the bars and house fixtures are already there.",
       "**Import plan** on the list of plans opens a .lxxplot file as a new plan. Its positions, fixtures, shapes and pictures come across. If anything couldn't be brought in, a message says what.",
       "The menu at the end of each row on the list of plans has **Rename plan**, **Duplicate plan** and **Delete plan**. A duplicate is a separate plan from then on, so use one to try an idea without changing the original.",
