@@ -187,8 +187,9 @@ const PositionView = memo(function PositionView({
     const first = end === "start";
     const tip = first ? path[0] : path[path.length - 1];
     const inner = first ? path[1] : path[path.length - 2];
-    // Written just beyond the end, away from the bar.
-    const out = inner ? angleOf(inner, tip) : first ? 180 : 0;
+    // Written just beyond the end, away from the bar. A boom's name is written on its side
+    // nearer the centre line, clear of the wings, where its fixtures are drawn.
+    const out = inner ? angleOf(inner, tip) : tip.x < 0 ? 0 : 180;
     const direction = rotate({ x: 1, y: 0 }, out);
     const sideways = Math.abs(direction.x) < 0.3;
     names.push(
