@@ -87,6 +87,7 @@ function rigged(): PlanDocument {
     purpose: "Front wash SR",
     focusNote: "",
     inUse: true,
+    venueOwned: false,
     labelOffsets: { channel: { x: 200, y: 900 } },
     groupId: null,
     accessories: ["Iris"],
