@@ -73,6 +73,13 @@ jobs:
           ADAMRMS_URL: ${{ vars.ADAMRMS_URL }}
           ADAMRMS_PUBLISH_TOKEN: ${{ secrets.ADAMRMS_PUBLISH_TOKEN }}
         run: |
+          # A published version never changes, and an older commit never replaces a newer one. So
+          # only the newest commit on main publishes: re-running an old run publishes nothing.
+          newest=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$newest" != "$GITHUB_SHA" ]; then
+            echo "::warning::main has moved on to $newest, so this run published nothing. That commit's run publishes what changed."
+            exit 0
+          fi
           # Until the token is set up (README.md, "Publishing"), there's nothing to publish with.
           if [ -z "$ADAMRMS_PUBLISH_TOKEN" ]; then
             echo "::warning::ADAMRMS_PUBLISH_TOKEN isn't set, so nothing was published."
