@@ -8,6 +8,7 @@ import { sheet, type Layout } from "./layout";
 const BLOCK_WIDTH = 95;
 const ROW = 6;
 const KEY_ROW = 11;
+const LOGO_ROW = 22;
 
 const PAPER_SIZES: [string, number, number][] = [
   ["A0", 841, 1189],
@@ -39,7 +40,10 @@ export function Sheet({
   plan,
   layout,
   symbolPrefix,
+  images = {},
 }: {
+  /** Pictures by file UUID, as `data:` addresses, for the title block's logo. */
+  images?: Readonly<Record<string, string>>;
   plan: PlanDocument;
   layout: Layout;
   /** The prefix PlanDrawing gave its symbols, so the key can show them. */
@@ -68,7 +72,11 @@ export function Sheet({
     { label: "Revision", value: info.revision },
     { label: "Scale", value: scaleText(plan, layout) },
   ].filter((row) => row.value);
-  const blockHeight = s(rows.length * ROW + 2);
+  const logo = page.titleBlock.logoFileUuid
+    ? images[page.titleBlock.logoFileUuid]
+    : undefined;
+  const logoHeight = logo ? s(LOGO_ROW) : 0;
+  const blockHeight = s(rows.length * ROW + 2) + logoHeight;
   const blockBottom = atBottom ? bottom : top - blockHeight;
 
   const used = new Map<string, number>();
@@ -114,8 +122,24 @@ export function Sheet({
             height={blockHeight}
             {...line}
           />
+          {logo && (
+            // Drawn in a group flipped back upright, as text is.
+            <g
+              transform={`translate(${blockLeft + s(2)} ${blockBottom + blockHeight - s(2)}) scale(1 -1)`}
+            >
+              <image
+                href={logo}
+                x={0}
+                y={0}
+                width={s(BLOCK_WIDTH - 4)}
+                height={s(LOGO_ROW - 3)}
+                preserveAspectRatio="xMidYMid meet"
+              />
+            </g>
+          )}
           {rows.map((row, i) => {
-            const y = blockBottom + blockHeight - s(1 + ROW * (i + 0.5));
+            const y =
+              blockBottom + blockHeight - logoHeight - s(1 + ROW * (i + 0.5));
             return (
               <g key={row.label}>
                 {text({ x: blockLeft + s(2), y }, row.label, 2)}

@@ -54,6 +54,7 @@ import {
   type Layout,
 } from "./layout";
 import { FONT, PlanDrawing, SELECTED, labelText } from "./PlanDrawing";
+import { itemPoints } from "./arrange";
 import { Sheet } from "./Sheet";
 
 export type Tool =
@@ -101,6 +102,8 @@ export interface CanvasProps {
   images?: Readonly<Record<string, string>>;
   /** Changes whenever the view should fit the sheet again. */
   fitKey: unknown;
+  /** Changes whenever the view should move to show the selection, if it's out of sight. */
+  revealKey?: unknown;
   zoomRef?: React.RefObject<((factor: number) => void) | null>;
 }
 import { FaultBadges } from "../adamrms/FaultBadges";
@@ -152,6 +155,7 @@ export function Canvas({
   faults,
   images,
   fitKey,
+  revealKey,
   zoomRef,
 }: CanvasProps) {
   const holder = useRef<HTMLDivElement>(null);
@@ -202,6 +206,26 @@ export function Canvas({
     // Only when asked to fit, or the canvas first gets a size: not on every edit.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fitKey, layout, size.w > 0 && size.h > 0]);
+
+  useEffect(() => {
+    if (!revealKey || !size.w) return;
+    const box = boxOf(selection.flatMap((id) => itemPoints(plan, id, layout)));
+    if (!box) return;
+    setView((v) => {
+      const halfW = size.w / v.k / 2;
+      const halfH = size.h / v.k / 2;
+      const inSight =
+        box.x0 >= v.cx - halfW &&
+        box.x1 <= v.cx + halfW &&
+        box.y0 >= v.cy - halfH &&
+        box.y1 <= v.cy + halfH;
+      return inSight
+        ? v
+        : { ...v, cx: (box.x0 + box.x1) / 2, cy: (box.y0 + box.y1) / 2 };
+    });
+    // Only when asked to, not whenever the selection or the plan changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [revealKey]);
 
   // --- The view ---
 
@@ -713,6 +737,7 @@ export function Canvas({
               plan={shown}
               layout={layout}
               symbolPrefix={`${PREFIX}symbol-`}
+              images={images}
             />
           </g>
 
