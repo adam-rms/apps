@@ -6,6 +6,7 @@ import "@mantine/core/styles.css";
 import "@mantine/notifications/styles.css";
 import { theme } from "./theme";
 import App from "./App";
+import { SharedPlan } from "./share/SharedPlan";
 import { connect } from "./bridge";
 
 const adamrms = await connect();
@@ -19,7 +20,8 @@ createRoot(document.getElementById("root")!).render(
       }
     >
       <Notifications position="top-center" />
-      <App />
+      {/* Opened through a public link, the page shows the shared copy and nothing else. */}
+      {adamrms.context.publicLink ? <SharedPlan /> : <App />}
     </MantineProvider>
   </StrictMode>,
 );

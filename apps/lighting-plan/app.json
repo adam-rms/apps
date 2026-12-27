@@ -48,7 +48,8 @@
           "member": "read-write",
           "files": "read-write",
           "venueFiles": "read"
-        }
+        },
+        "publicLinks": true
       },
       {
         "name": "venue-plan",
@@ -65,7 +66,8 @@
           "app": "read-write",
           "member": "read-write",
           "files": "read-write"
-        }
+        },
+        "publicLinks": true
       }
     ],
     "provides": [

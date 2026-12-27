@@ -102,6 +102,7 @@ import { sheet, type Layout } from "./layout";
 import { FIT_PAPER, allSheets, planPdf, tiledPdf, download } from "./pdf";
 import { tiling } from "./tiles";
 import { pdfPagePicture } from "./pdfPicture";
+import { ShareButton } from "../share/ShareButton";
 
 const TOOLS: {
   tool: Tool;
@@ -1338,6 +1339,7 @@ export function Editor({
             </Menu.Dropdown>
           </Menu>
         </Button.Group>
+        <ShareButton plan={stored} />
         <Tip {...BUTTON_TIPS.help}>
           <ActionIcon
             size="lg"
