@@ -1,9 +1,19 @@
 // The editor for one plan: the canvas, its tools, undo, saving and the PDF.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentPropsWithoutRef,
+  type ReactNode,
+} from "react";
 import {
   ActionIcon,
   Box,
   Button,
+  type ButtonProps,
   Divider,
   FileButton,
   Group,
@@ -179,6 +189,30 @@ const typing = (target: EventTarget | null) =>
 /** The one notice shown while the plan can't be saved. */
 const SAVE_FAILED = "plan-save-failed";
 
+/**
+ * A toolbar button with a word beside its icon, or the icon alone where the toolbar is short of
+ * room, such as in a tab on a laptop. Its name stays the same for screen readers either way.
+ */
+const BarButton = forwardRef<
+  HTMLButtonElement,
+  Omit<ButtonProps, "leftSection"> &
+    Omit<ComponentPropsWithoutRef<"button">, "color" | "style"> & {
+      icon: ReactNode;
+      label: string;
+      compact: boolean;
+    }
+>(function BarButton({ icon, label, compact, ...props }, ref) {
+  return compact ? (
+    <Button ref={ref} px={9} aria-label={label} {...props}>
+      {icon}
+    </Button>
+  ) : (
+    <Button ref={ref} leftSection={icon} {...props}>
+      {label}
+    </Button>
+  );
+});
+
 export function Editor({
   loaded,
   readOnly,
@@ -246,6 +280,13 @@ export function Editor({
   const [revealKey, setRevealKey] = useState(0);
   // The details panel starts closed where the frame is narrow.
   const [details, setDetails] = useState(() => window.innerWidth >= 900);
+  /** Short of room across, as in a tab on a laptop: the toolbar's buttons lose their words. */
+  const [compact, setCompact] = useState(() => window.innerWidth < 1000);
+  useEffect(() => {
+    const measure = () => setCompact(window.innerWidth < 1000);
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, []);
   const [equipment, setEquipment] = useState(false);
   const help = useHelp();
   const faults = useFaults(plan);
@@ -933,6 +974,41 @@ export function Editor({
     }
   };
 
+  const zoomButtons = (
+    <ActionIcon.Group style={{ flexShrink: 0 }}>
+      <Tip {...BUTTON_TIPS.zoomOut}>
+        <ActionIcon
+          size="lg"
+          variant="default"
+          aria-label="Zoom out"
+          onClick={() => zoom.current?.(1 / 1.4)}
+        >
+          <IconZoomOut size={18} />
+        </ActionIcon>
+      </Tip>
+      <Tip {...BUTTON_TIPS.zoomIn}>
+        <ActionIcon
+          size="lg"
+          variant="default"
+          aria-label="Zoom in"
+          onClick={() => zoom.current?.(1.4)}
+        >
+          <IconZoomIn size={18} />
+        </ActionIcon>
+      </Tip>
+      <Tip {...BUTTON_TIPS.fit}>
+        <ActionIcon
+          size="lg"
+          variant="default"
+          aria-label="Fit the sheet"
+          onClick={() => setFitKey((n) => n + 1)}
+        >
+          <IconMaximize size={18} />
+        </ActionIcon>
+      </Tip>
+    </ActionIcon.Group>
+  );
+
   return (
     <Box
       style={{
@@ -942,16 +1018,16 @@ export function Editor({
         flexDirection: "column",
       }}
     >
-      <Group gap="xs" p="xs" style={{ flexShrink: 0 }}>
+      <Group gap={compact ? 6 : "xs"} p="xs" style={{ flexShrink: 0 }}>
         <Tip {...BUTTON_TIPS.back}>
-          <Button
+          <BarButton
+            compact={compact}
             variant="subtle"
-            leftSection={<IconArrowLeft size={16} />}
+            icon={<IconArrowLeft size={16} />}
+            label="Lighting plans"
             onClick={close}
             style={{ flexShrink: 0 }}
-          >
-            Lighting plans
-          </Button>
+          />
         </Tip>
         <Divider orientation="vertical" />
         <ActionIcon.Group style={{ flexShrink: 0 }}>
@@ -996,7 +1072,7 @@ export function Editor({
             <Select
               aria-label="Fixture type"
               placeholder="Fixture to place"
-              w={260}
+              w={compact ? 170 : 260}
               style={{ flexShrink: 0 }}
               allowDeselect={false}
               searchable
@@ -1020,7 +1096,7 @@ export function Editor({
           <Tip {...BUTTON_TIPS.layer} wrap>
             <Select
               aria-label="Layer for new things"
-              w={130}
+              w={compact ? 96 : 130}
               style={{ flexShrink: 0 }}
               allowDeselect={false}
               data={plan.layers.map((layer) => ({
@@ -1034,6 +1110,7 @@ export function Editor({
         )}
         <Tip {...BUTTON_TIPS.layout} wrap>
           <SegmentedControl
+            size={compact ? "xs" : "sm"}
             style={{ flexShrink: 0 }}
             value={layout}
             onChange={(value) => {
@@ -1072,38 +1149,7 @@ export function Editor({
             </Tip>
           </ActionIcon.Group>
         )}
-        <ActionIcon.Group style={{ flexShrink: 0 }}>
-          <Tip {...BUTTON_TIPS.zoomOut}>
-            <ActionIcon
-              size="lg"
-              variant="default"
-              aria-label="Zoom out"
-              onClick={() => zoom.current?.(1 / 1.4)}
-            >
-              <IconZoomOut size={18} />
-            </ActionIcon>
-          </Tip>
-          <Tip {...BUTTON_TIPS.zoomIn}>
-            <ActionIcon
-              size="lg"
-              variant="default"
-              aria-label="Zoom in"
-              onClick={() => zoom.current?.(1.4)}
-            >
-              <IconZoomIn size={18} />
-            </ActionIcon>
-          </Tip>
-          <Tip {...BUTTON_TIPS.fit}>
-            <ActionIcon
-              size="lg"
-              variant="default"
-              aria-label="Fit the sheet"
-              onClick={() => setFitKey((n) => n + 1)}
-            >
-              <IconMaximize size={18} />
-            </ActionIcon>
-          </Tip>
-        </ActionIcon.Group>
+        {!compact && zoomButtons}
         <Box style={{ flex: 1 }} />
         {!readOnly && (
           <Tip {...BUTTON_TIPS.saveState}>
@@ -1126,12 +1172,12 @@ export function Editor({
               {/* The popover's click and ref go on this box: the tooltip wouldn't pass them on. */}
               <Box style={{ display: "inline-flex", flexShrink: 0 }}>
                 <Tip {...BUTTON_TIPS.sheet}>
-                  <Button
+                  <BarButton
+                    compact={compact}
                     variant="default"
-                    leftSection={<IconSettings size={16} />}
-                  >
-                    Sheet
-                  </Button>
+                    icon={<IconSettings size={16} />}
+                    label="Sheet"
+                  />
                 </Tip>
               </Box>
             </Popover.Target>
@@ -1359,59 +1405,59 @@ export function Editor({
           </Popover>
         )}
         <Tip {...BUTTON_TIPS.details}>
-          <Button
+          <BarButton
+            compact={compact}
             variant={details ? "light" : "default"}
-            leftSection={<IconLayoutSidebarRight size={16} />}
+            icon={<IconLayoutSidebarRight size={16} />}
+            label="Details"
             aria-pressed={details}
             onClick={() => setDetails((shown) => !shown)}
             style={{ flexShrink: 0 }}
-          >
-            Details
-          </Button>
+          />
         </Tip>
         <Tip {...BUTTON_TIPS.paperwork}>
-          <Button
+          <BarButton
+            compact={compact}
             variant={paperwork ? "light" : "default"}
-            leftSection={<IconTable size={16} />}
+            icon={<IconTable size={16} />}
+            label="Paperwork"
             aria-pressed={paperwork}
             onClick={() => setPaperwork((shown) => !shown)}
             style={{ flexShrink: 0 }}
-          >
-            Paperwork
-          </Button>
+          />
         </Tip>
         <Tip {...BUTTON_TIPS.equipment}>
-          <Button
+          <BarButton
+            compact={compact}
             variant="default"
-            leftSection={<IconPackages size={16} />}
+            icon={<IconPackages size={16} />}
+            label="Equipment"
             onClick={() => setEquipment(true)}
             style={{ flexShrink: 0 }}
-          >
-            Equipment
-          </Button>
+          />
         </Tip>
         {appStorage !== "none" && (
           <Tip {...BUTTON_TIPS.symbols}>
-            <Button
+            <BarButton
+              compact={compact}
               variant="default"
-              leftSection={<IconIcons size={16} />}
+              icon={<IconIcons size={16} />}
+              label="Symbols"
               onClick={() => setSymbolsOpen({ starting: null })}
               style={{ flexShrink: 0 }}
-            >
-              Symbols
-            </Button>
+            />
           </Tip>
         )}
         <Button.Group style={{ flexShrink: 0 }}>
           <Tip {...BUTTON_TIPS.pdf}>
-            <Button
+            <BarButton
+              compact={compact}
               variant="default"
-              leftSection={<IconFileTypePdf size={16} />}
+              icon={<IconFileTypePdf size={16} />}
+              label="Export PDF"
               loading={exporting}
               onClick={() => exportPdf()}
-            >
-              Export PDF
-            </Button>
+            />
           </Tip>
           <Menu position="bottom-end" withinPortal>
             <Menu.Target>
@@ -1499,6 +1545,13 @@ export function Editor({
                 </Button>
               )}
             </Group>
+          )}
+          {compact && (
+            <Box
+              style={{ position: "absolute", right: 8, bottom: 8, zIndex: 2 }}
+            >
+              {zoomButtons}
+            </Box>
           )}
           <Canvas
             plan={plan}

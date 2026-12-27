@@ -1,6 +1,6 @@
 // Changes to a plan from the paperwork. Each returns a new document and leaves the one it was
 // given alone, so whatever holds the open plan can keep the old one as an undo step.
-import { numberCells } from "../canvas/cells";
+import { numberCells, spaceCells } from "../canvas/cells";
 import type { Fixture, PlanDocument } from "../model";
 import {
   cellCount,
@@ -148,11 +148,17 @@ export function setFixtureField(
     ok: true,
     plan: {
       ...plan,
-      fixtures: plan.fixtures.map((fixture) =>
-        chosen.has(fixture.id)
-          ? { ...fixture, ...result.patch(fixture) }
-          : fixture,
-      ),
+      fixtures: plan.fixtures.map((fixture) => {
+        if (!chosen.has(fixture.id)) return fixture;
+        const changed = { ...fixture, ...result.patch(fixture) };
+        // What lays a fixture's cells out across its addresses has changed, so they move too.
+        return key === "address" || key === "mode" || key === "type"
+          ? spaceCells(
+              changed,
+              plan.fixtureTypes.find((type) => type.id === changed.typeId),
+            )
+          : changed;
+      }),
     },
   };
 }
@@ -214,7 +220,7 @@ export function fillSequence(
       }
       const first = { universe, address };
       patches.set(row.fixture.id, (fixture) =>
-        numberCells({ ...fixture, ...first }, cellCount(row)),
+        numberCells({ ...fixture, ...first }, row.type),
       );
       address += size;
     }
@@ -227,7 +233,9 @@ export function fillSequence(
       const value = String(next);
       const cells = field === "channel" ? cellCount(row) : 1;
       patches.set(row.fixture.id, (fixture) =>
-        numberCells({ ...fixture, [field]: value }, cells),
+        field === "channel"
+          ? numberCells({ ...fixture, channel: value }, row.type)
+          : { ...fixture, [field]: value },
       );
       next += step * cells;
     }

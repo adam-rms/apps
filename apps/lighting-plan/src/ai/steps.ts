@@ -1228,7 +1228,7 @@ const DO: {
       next = {
         ...next,
         fixtures: next.fixtures.map((fixture) =>
-          chosen.has(fixture.id) ? numberCells(fixture, type.cells) : fixture,
+          chosen.has(fixture.id) ? numberCells(fixture, type) : fixture,
         ),
       };
     }

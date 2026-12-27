@@ -58,7 +58,13 @@ import {
   type Edge,
 } from "./arrange";
 import { copyItems, moveItems, pasteClip, rotateItems } from "./edit";
-import { cellsOf, numberCells, withCell } from "./cells";
+import {
+  addressesTaken,
+  cellsOf,
+  numberCells,
+  spaceCells,
+  withCell,
+} from "./cells";
 import { FIELD_NAMES, PLACES, placeLabel, placeOf, type Place } from "./labels";
 import { formatLength, parseLength, type Units } from "./units";
 import { renumberUnits, TEXT_FIELDS } from "../paperwork/edits";
@@ -746,9 +752,20 @@ function FixtureFields({
     onChange(
       {
         ...plan,
-        fixtures: plan.fixtures.map((f) =>
-          chosen.has(f.id) ? { ...f, ...patch } : f,
-        ),
+        fixtures: plan.fixtures.map((f) => {
+          if (!chosen.has(f.id)) return f;
+          const changed = { ...f, ...patch };
+          // What lays its cells out across its addresses has changed, so they move too.
+          return "address" in patch ||
+            "universe" in patch ||
+            "mode" in patch ||
+            "typeId" in patch
+            ? spaceCells(
+                changed,
+                plan.fixtureTypes.find((t) => t.id === changed.typeId),
+              )
+            : changed;
+        }),
       },
       label,
     );
@@ -933,6 +950,25 @@ function FixtureFields({
             />
           </Group>
         )}
+        {type && type.modes.length > 0 && (
+          <Select
+            label="Mode"
+            size="xs"
+            placeholder="Several modes"
+            description={
+              one
+                ? `Takes ${addressesTaken(type, one.mode).all} addresses.`
+                : undefined
+            }
+            disabled={readOnly}
+            data={type.modes.map((mode) => ({
+              value: mode.name,
+              label: `${mode.name} (${mode.addresses})`,
+            }))}
+            value={shared(fixtures, "mode", "") || null}
+            onChange={(mode) => set({ mode: mode ?? "" }, "Set mode")}
+          />
+        )}
         <Group grow gap="xs">
           {text("colour")}
           {text("gobo")}
@@ -969,7 +1005,7 @@ function FixtureFields({
           <Text size="xs" c="dimmed">
             A fixture with several cells, such as a batten with four circuits,
             has a channel, address and colour for each. The fields above are its
-            first cell.
+            first cell. In a mode, the cells share the mode's addresses.
           </Text>
           {type.cells > 1 && !readOnly && (
             <Button
@@ -980,7 +1016,7 @@ function FixtureFields({
                   {
                     ...plan,
                     fixtures: plan.fixtures.map((f) =>
-                      chosen.has(f.id) ? numberCells(f, type.cells) : f,
+                      chosen.has(f.id) ? numberCells(f, type) : f,
                     ),
                   },
                   "Number cells",

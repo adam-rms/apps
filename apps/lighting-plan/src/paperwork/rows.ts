@@ -7,7 +7,12 @@ import type {
   Point,
   Position,
 } from "../model";
-import { cellsOf, joined } from "../canvas/cells";
+import {
+  addressesTaken,
+  cellAddresses,
+  cellsOf,
+  joined,
+} from "../canvas/cells";
 
 export interface Row {
   fixture: Fixture;
@@ -67,17 +72,14 @@ export function cellRows(plan: PlanDocument): Row[] {
 }
 
 /**
- * How many DMX addresses a row takes: its fixture's mode's count, or 1 for a dimmed lantern. Each
- * cell of a fixture with several takes one, so the whole fixture takes one for each cell.
+ * How many DMX addresses a row takes: its fixture's mode's count, or 1 for a dimmed lantern. A row
+ * for one cell of a fixture with several takes that cell's share of them.
  */
 export function footprint(row: Row): number {
   const { fixture, type } = row;
-  if (cellCount(row) > 1) return row.cell === null ? cellCount(row) : 1;
-  const modes = type?.modes ?? [];
-  const mode =
-    modes.find((mode) => mode.name === fixture.mode) ??
-    (modes.length === 1 ? modes[0] : undefined);
-  return mode?.addresses ?? 1;
+  return row.cell === null
+    ? addressesTaken(type, fixture.mode).all
+    : cellAddresses(type, fixture.mode, row.cell - 1);
 }
 
 /** A fixture with an address and no universe is in universe 1. */

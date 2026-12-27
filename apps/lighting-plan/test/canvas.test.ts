@@ -1,6 +1,9 @@
 import { TILE_OVERLAP, tiling } from "../src/canvas/tiles";
 import {
+  addressesTaken,
+  cellAddresses,
   cellsOf,
+  spaceCells,
   joined,
   labelText as cellLabelText,
   numberCells,
@@ -559,8 +562,11 @@ describe("cells of a fixture", () => {
     expect(cells[2]).toMatchObject({ channel: "", address: null });
   });
 
+  const batten4 = (modes: { name: string; addresses: number }[]) =>
+    ({ cells: 4, modes }) as unknown as Parameters<typeof numberCells>[1];
+
   it("numbers later cells on from the first", () => {
-    const numbered = numberCells(batten(), 4);
+    const numbered = numberCells(batten(), batten4([]));
     expect(numbered.otherCells.map((cell) => cell.channel)).toEqual([
       "12",
       "13",
@@ -571,12 +577,48 @@ describe("cells of a fixture", () => {
     expect(cellLabelText(numbered, "address")).toBe("2/101-104");
   });
 
-  it("stops numbering addresses at the end of the universe", () => {
-    const numbered = numberCells(batten({ address: 511 }), 3);
+  it("leaves a cell that would pass the end of the universe without an address", () => {
+    const numbered = numberCells(batten({ address: 511 }), batten4([]));
     expect(numbered.otherCells.map((cell) => cell.address)).toEqual([
       512,
       null,
+      null,
     ]);
+  });
+
+  it("spaces cells by their share of the mode's addresses", () => {
+    const type = batten4([
+      { name: "12-channel", addresses: 12 },
+      { name: "14-channel", addresses: 14 },
+      { name: "Grouped", addresses: 3 },
+    ]);
+    expect(addressesTaken(type, "12-channel")).toEqual({
+      all: 12,
+      each: 3,
+      stride: 3,
+    });
+    const spaced = spaceCells(batten({ mode: "12-channel" }), type);
+    expect(spaced.otherCells.map((cell) => cell.address)).toEqual([
+      104, 107, 110,
+    ]);
+    expect(spaced.otherCells[0].channel).toBe("");
+    expect(cellLabelText(spaced, "address")).toBe("2/101");
+    // Addresses left over go with the last cell, so the whole fixture is covered.
+    expect(cellAddresses(type, "14-channel", 0)).toBe(3);
+    expect(cellAddresses(type, "14-channel", 3)).toBe(5);
+    // Fewer addresses than cells: the cells run as one.
+    expect(addressesTaken(type, "Grouped")).toEqual({
+      all: 3,
+      each: 3,
+      stride: 0,
+    });
+    const grouped = spaceCells(batten({ mode: "Grouped" }), type);
+    expect(grouped.otherCells.map((cell) => cell.address)).toEqual([
+      101, 101, 101,
+    ]);
+    expect(cellLabelText(grouped, "address")).toBe("2/101");
+    // No mode chosen among several: one address for each cell, as a dimmed batten.
+    expect(addressesTaken(type, "")).toEqual({ all: 4, each: 1, stride: 1 });
   });
 
   it("lists what isn't a run once each", () => {

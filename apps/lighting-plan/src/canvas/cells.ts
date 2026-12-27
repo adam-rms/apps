@@ -1,4 +1,4 @@
-import type { Cell, Fixture, LabelSlot } from "../model/schema";
+import type { Cell, Fixture, FixtureType, LabelSlot } from "../model/schema";
 
 /**
  * A fixture with several cells, such as a batten with four circuits, keeps paperwork for each.
@@ -43,29 +43,82 @@ export function withCell(
   return { ...fixture, otherCells };
 }
 
+/** The mode a fixture is in: the one named, or its type's only one. */
+export function modeOf(type: FixtureType | undefined, name: string) {
+  const modes = type?.modes ?? [];
+  return (
+    modes.find((mode) => mode.name === name) ??
+    (modes.length === 1 ? modes[0] : undefined)
+  );
+}
+
 /**
- * The fixture with its later cells' channels and addresses counted on from the first's, where
- * those are numbers. `footprint` is how many addresses each cell takes.
+ * The DMX addresses a fixture takes in a mode. `all` is the whole fixture's, `each` is one
+ * cell's, and `stride` is how far each cell's first address is from the last cell's.
+ *
+ * A dimmed fixture takes one for each cell. In a mode, the cells share the mode's addresses
+ * equally and any left over go with the last cell, so a four-cell batten in a 12-address mode
+ * has cells at 1, 4, 7 and 10. A mode with fewer addresses than cells runs them as one, so
+ * every cell has the fixture's own address.
+ */
+export function addressesTaken(type: FixtureType | undefined, mode: string) {
+  const cells = Math.max(1, type?.cells ?? 1);
+  const all = modeOf(type, mode)?.addresses;
+  if (all === undefined) return { all: cells, each: 1, stride: 1 };
+  if (all < cells) return { all, each: all, stride: 0 };
+  const each = Math.floor(all / cells);
+  return { all, each, stride: each };
+}
+
+/** How many addresses cell `index` (0 is the first) takes. The last has any left over. */
+export function cellAddresses(
+  type: FixtureType | undefined,
+  mode: string,
+  index: number,
+) {
+  const { all, each, stride } = addressesTaken(type, mode);
+  const cells = Math.max(1, type?.cells ?? 1);
+  return stride > 0 && index === cells - 1 ? all - each * (cells - 1) : each;
+}
+
+/** The fixture with its later cells' addresses set from its own, as its type and mode lay out. */
+export function spaceCells(
+  fixture: Fixture,
+  type: FixtureType | undefined,
+): Fixture {
+  const cells = type?.cells ?? 1;
+  if (cells < 2 || fixture.address === null) return fixture;
+  const { stride } = addressesTaken(type, fixture.mode);
+  let next = fixture;
+  for (let i = 1; i < cells; i++) {
+    const address = fixture.address + i * stride;
+    next = withCell(
+      next,
+      i,
+      address > 512
+        ? { address: null, universe: null }
+        : { address, universe: fixture.universe },
+    );
+  }
+  return next;
+}
+
+/**
+ * The fixture with its later cells' channels counted on from the first's, where that's a
+ * number, and their addresses set as `spaceCells` does.
  */
 export function numberCells(
   fixture: Fixture,
-  count: number,
-  footprint = 1,
+  type: FixtureType | undefined,
 ): Fixture {
+  const count = type?.cells ?? 1;
   const channel = /^\d+$/.test(fixture.channel)
     ? Number(fixture.channel)
     : null;
-  let next = fixture;
-  for (let i = 1; i < count; i++) {
-    const address =
-      fixture.address === null ? null : fixture.address + i * footprint;
-    next = withCell(next, i, {
-      ...(channel === null ? {} : { channel: String(channel + i) }),
-      ...(address === null || address > 512
-        ? {}
-        : { address, universe: fixture.universe }),
-    });
-  }
+  let next = spaceCells(fixture, type);
+  if (channel !== null)
+    for (let i = 1; i < count; i++)
+      next = withCell(next, i, { channel: String(channel + i) });
   return next;
 }
 
@@ -98,7 +151,15 @@ export function labelText(fixture: Fixture, field: LabelSlot["field"]): string {
       const all = cells.filter((cell) => cell.address !== null);
       const universes = new Set(all.map((cell) => cell.universe));
       if (all.length > 1 && universes.size === 1) {
-        const numbers = joined(all.map((cell) => String(cell.address)));
+        // Cells evenly spaced by more than one address are patched by the first alone.
+        const gap = all[1].address! - all[0].address!;
+        const even = all.every(
+          (cell, i) => i === 0 || cell.address! - all[i - 1].address! === gap,
+        );
+        const numbers =
+          even && gap !== 1
+            ? String(all[0].address)
+            : joined(all.map((cell) => String(cell.address)));
         const universe = all[0].universe;
         return universe === null ? numbers : `${universe}/${numbers}`;
       }

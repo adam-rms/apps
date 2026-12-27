@@ -808,6 +808,70 @@ describe("fixtures with several cells", () => {
     });
   }
 
+  it("lays a fixture's cells out across its mode's addresses", () => {
+    const base = withBatten();
+    const moded: PlanDocument = {
+      ...base,
+      fixtureTypes: base.fixtureTypes.map((type) =>
+        type.id === "batten"
+          ? {
+              ...type,
+              modes: [
+                { name: "12-channel", addresses: 12 },
+                { name: "Grouped", addresses: 3 },
+              ],
+            }
+          : type,
+      ),
+    };
+    // Choosing the mode moves the cells: three addresses each.
+    const set = setFixtureField(moded, ["k"], "mode", "12-channel");
+    if (!set.ok) throw new Error(set.message);
+    const batten = () => set.plan.fixtures.find((f) => f.id === "k")!;
+    expect(batten().otherCells.map((cell) => cell.address)).toEqual([
+      204, 207, 210,
+    ]);
+    expect(batten().otherCells.map((cell) => cell.channel)).toEqual([
+      "32",
+      "33",
+      "34",
+    ]);
+    const kinds = (plan: PlanDocument) =>
+      checkPlan(plan)
+        .filter((issue) => issue.fixtureIds.includes("k"))
+        .map((issue) => issue.kind);
+    expect(kinds(set.plan)).not.toContain("ADDRESS_OVERLAP");
+    // The whole fixture takes 12, so the next one patched starts 12 on.
+    const rows = planRows(set.plan).filter((row) => row.fixture.id === "k");
+    const patched = fillSequence(set.plan, [...rows, ...rows], {
+      field: "address",
+      universe: 3,
+      start: 1,
+    });
+    if (!patched.ok) throw new Error(patched.message);
+    const again = patched.plan.fixtures.find((f) => f.id === "k")!;
+    expect(again.address).toBe(13);
+    expect(again.otherCells.map((cell) => cell.address)).toEqual([16, 19, 22]);
+    // Another fixture inside its 12 addresses clashes, which one address a cell would miss.
+    const other = set.plan.fixtures.find((f) => f.id !== "k")!;
+    const clash: PlanDocument = {
+      ...set.plan,
+      fixtures: set.plan.fixtures.map((f) =>
+        f.id === other.id ? { ...f, universe: 2, address: 212 } : f,
+      ),
+    };
+    expect(kinds(clash)).toContain("ADDRESS_OVERLAP");
+    // Run as one, its cells share the fixture's addresses and don't clash with each other.
+    const grouped = setFixtureField(set.plan, ["k"], "mode", "Grouped");
+    if (!grouped.ok) throw new Error(grouped.message);
+    expect(
+      grouped.plan.fixtures
+        .find((f) => f.id === "k")!
+        .otherCells.map((cell) => cell.address),
+    ).toEqual([201, 201, 201]);
+    expect(kinds(grouped.plan)).not.toContain("ADDRESS_OVERLAP");
+  });
+
   it("counts a fixture once in a custom report's totals, and shares its wattage between its cells", () => {
     const plan = withBatten();
     const report = buildCustomReport(plan, {

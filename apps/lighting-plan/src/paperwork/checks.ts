@@ -111,7 +111,12 @@ export function checkPlan(plan: PlanDocument): Issue[] {
           a.last === b.last &&
           a.row.fixture.channel !== "" &&
           a.row.fixture.channel === b.row.fixture.channel;
-        if (samePatch) continue;
+        // Cells of one fixture in a mode that runs them as one share its addresses.
+        const oneFixture =
+          a.row.fixture.id === b.row.fixture.id &&
+          a.first === b.first &&
+          a.last === b.last;
+        if (samePatch || oneFixture) continue;
         if (listed >= MOST_OVERLAPS) {
           more++;
           others.add(a.row.fixture.id).add(b.row.fixture.id);
