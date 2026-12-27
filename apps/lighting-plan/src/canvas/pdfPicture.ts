@@ -15,13 +15,16 @@ import * as reader from "pdfjs-dist/build/pdf.worker.mjs";
 const LONGEST = 4000;
 
 /**
- * Draws one page of a PDF as a PNG `data:` address. `pages` is how many the PDF has.
+ * Draws one page of a PDF as a picture's `data:` address, a PNG unless asked for a JPEG. `pages` is how many the PDF has, and `width`
+ * and `height` are the picture's size in pixels.
  * Throws if the file can't be read as a PDF.
  */
 export async function pdfPagePicture(
   data: ArrayBuffer,
   pageNumber = 1,
-): Promise<{ address: string; pages: number }> {
+  /** "jpeg" makes a scanned drawing a fraction of the size, at no loss a reader would see. */
+  as: "png" | "jpeg" = "png",
+): Promise<{ address: string; pages: number; width: number; height: number }> {
   const loading = getDocument({
     data: new Uint8Array(data),
     useWorkerFetch: false,
@@ -42,7 +45,15 @@ export async function pdfPagePicture(
     canvas.width = Math.round(viewport.width);
     canvas.height = Math.round(viewport.height);
     await page.render({ canvas, viewport, background: "#ffffff" }).promise;
-    return { address: canvas.toDataURL("image/png"), pages: pdf.numPages };
+    return {
+      address:
+        as === "jpeg"
+          ? canvas.toDataURL("image/jpeg", 0.85)
+          : canvas.toDataURL("image/png"),
+      pages: pdf.numPages,
+      width: canvas.width,
+      height: canvas.height,
+    };
   } finally {
     await loading.destroy();
   }

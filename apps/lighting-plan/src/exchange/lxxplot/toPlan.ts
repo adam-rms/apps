@@ -55,6 +55,11 @@ export interface PendingBackdrop {
   /** A file type, such as "png". */
   type: string;
   base64: string;
+  /**
+   * The PDF the picture was made from, where the file kept it and shows the whole of it. A
+   * picture drawn from this is sharper than `base64`, which is often too coarse to read.
+   */
+  pdfBase64?: string;
   backdrop: Omit<Backdrop, "file">;
 }
 
@@ -713,6 +718,9 @@ export function toPlan(
         pendingBackdrops.push({
           type: item.image.type,
           base64: item.image.base64,
+          ...(item.pdfBase64 && !item.crop
+            ? { pdfBase64: item.pdfBase64 }
+            : {}),
           backdrop: {
             id: uid(),
             layerId,

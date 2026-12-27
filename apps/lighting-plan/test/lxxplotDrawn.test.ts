@@ -301,3 +301,27 @@ describe("text on a filled box", () => {
     );
   });
 });
+
+describe("a picture the file also keeps as a PDF", () => {
+  const withPdf = source.replace(
+    "<img_data_type>",
+    "<pdf>JVBERi0x\nLjQK</pdf>\n<img_data_type>",
+  );
+
+  it("hands the PDF back too, so a sharper picture can be made from it", () => {
+    expect(importLxxplot(source).pendingBackdrops[0].pdfBase64).toBeUndefined();
+    expect(importLxxplot(withPdf).pendingBackdrops[0].pdfBase64).toBe(
+      "JVBERi0xLjQK",
+    );
+  });
+
+  it("keeps to the file's picture when only part of it is shown", () => {
+    const cropped = withPdf.replace(
+      "<img_data_type>",
+      "<srect_x>10.000000</srect_x>\n<srect_y>10.000000</srect_y>\n<srect_w>50.000000</srect_w>\n<srect_h>50.000000</srect_h>\n<img_data_type>",
+    );
+    expect(
+      importLxxplot(cropped).pendingBackdrops[0].pdfBase64,
+    ).toBeUndefined();
+  });
+});

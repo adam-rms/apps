@@ -42,12 +42,37 @@ import {
   importLxxplot,
   PlotFormatError,
   XmlParseError,
+  type PendingBackdrop,
 } from "./exchange/lxxplot";
+import { pdfPagePicture } from "./canvas/pdfPicture";
 import { newPlan } from "./model";
 import { Editor } from "./canvas/Editor";
 import { planFromVenuePlan } from "./adamrms";
 import { LIST_TIPS, Tip } from "./help";
 import { stopPlanLinks } from "./share/links";
+
+/**
+ * A sharper picture of an imported plan's drawing, made from the PDF the file kept of it. Null
+ * if there's no PDF, it can't be read, or its page isn't the shape of the picture it would
+ * replace, so the file's own picture is used.
+ */
+async function sharperPicture(
+  picture: PendingBackdrop,
+): Promise<{ type: string; base64: string } | null> {
+  if (!picture.pdfBase64) return null;
+  try {
+    const bytes = Uint8Array.from(atob(picture.pdfBase64), (c) =>
+      c.charCodeAt(0),
+    );
+    const drawn = await pdfPagePicture(bytes.buffer as ArrayBuffer, 1, "jpeg");
+    const shape = drawn.width / drawn.height;
+    const wanted = picture.backdrop.widthMm / picture.backdrop.heightMm;
+    if (drawn.pages !== 1 || Math.abs(shape / wanted - 1) > 0.02) return null;
+    return { type: "jpg", base64: drawn.address.replace(/^[^,]*,/, "") };
+  } catch {
+    return null;
+  }
+}
 
 /**
  * The record's plans: a project's, or on a location the venue's own, such as its house rig. This
@@ -210,14 +235,15 @@ export default function App() {
         await chosen.text(),
         { name },
       );
-      for (const [index, picture] of pendingBackdrops.entries()) {
+      for (const [index, pending] of pendingBackdrops.entries()) {
+        const picture = (await sharperPicture(pending)) ?? pending;
         const fileUuid = await savePicture(
           `${name} drawing ${index + 1}`,
           picture.type,
           picture.base64,
         );
         plan.backdrops.push({
-          ...picture.backdrop,
+          ...pending.backdrop,
           file: { on: "project", fileUuid },
         });
       }
