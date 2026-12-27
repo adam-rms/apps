@@ -10,6 +10,14 @@ import {
   rotateItems,
   withGroups,
 } from "../src/canvas/edit";
+import {
+  alignItems,
+  distributeItems,
+  groupItems,
+  mirrorItems,
+  reorderItems,
+  ungroupItems,
+} from "../src/canvas/arrange";
 import { place, project } from "../src/canvas/geometry";
 import { commit, redo, startHistory, undo } from "../src/canvas/history";
 import { fixturePlace, positionsById } from "../src/canvas/layout";
@@ -260,5 +268,58 @@ describe("history", () => {
   it("doesn't record a change that changed nothing", () => {
     const h = startHistory("a");
     expect(commit(h, "a")).toBe(h);
+  });
+});
+
+describe("arranging", () => {
+  it("groups and ungroups", () => {
+    const grouped = groupItems(rig(), ["a", "free"]);
+    expect(fixture(grouped, "a").groupId).toBe(
+      fixture(grouped, "free").groupId,
+    );
+    expect(fixture(grouped, "a").groupId).not.toBeNull();
+    expect(fixture(ungroupItems(grouped, ["a"]), "a").groupId).toBeNull();
+  });
+
+  it("brings to the front and sends to the back", () => {
+    const ids = (plan: PlanDocument) => plan.fixtures.map((f) => f.id);
+    expect(ids(reorderItems(rig(), ["a"], "front"))).toEqual([
+      "b",
+      "free",
+      "a",
+    ]);
+    expect(ids(reorderItems(rig(), ["free"], "back"))).toEqual([
+      "free",
+      "a",
+      "b",
+    ]);
+  });
+
+  it("mirrors across the centre line, turning fixtures the other way", () => {
+    const mirrored = mirrorItems(rig(), ["bar"], "scaled");
+    expect(mirrored.positions[0].path).toEqual([
+      { x: 5000, y: 2000 },
+      { x: -5000, y: 2000 },
+    ]);
+    expect(fixture(mirrored, "b")).toMatchObject({
+      at: { x: -1000, y: 2000 },
+      rotation: -30,
+      positionId: "bar",
+    });
+    expect(fixture(mirrored, "free").at).toEqual({ x: 0, y: 0 });
+  });
+
+  it("lines things up, taking a bar's fixtures with it", () => {
+    const aligned = alignItems(rig(), ["bar", "free"], "bottom", "scaled");
+    expect(aligned.positions[0].path[0].y).toBe(0);
+    expect(fixture(aligned, "a").at.y).toBe(0);
+    expect(fixture(aligned, "free").at.y).toBe(0);
+  });
+
+  it("spaces things evenly between the first and last", () => {
+    const plan = rig();
+    const spaced = distributeItems(plan, ["a", "b", "free"], "x", "scaled");
+    expect(plan.fixtures.map((f) => f.at.x)).toEqual([-4000, 1000, 0]);
+    expect(spaced.fixtures.map((f) => f.at.x)).toEqual([-4000, 1000, -1500]);
   });
 });

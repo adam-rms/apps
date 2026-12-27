@@ -5,6 +5,7 @@ import {
   Box,
   Button,
   Divider,
+  FileButton,
   Group,
   Modal,
   NumberInput,
@@ -30,21 +31,33 @@ import {
   IconLine,
   IconMaximize,
   IconPackages,
+  IconPhoto,
   IconPointer,
   IconRectangle,
   IconSettings,
+  IconLayoutSidebarRight,
   IconTable,
   IconTypography,
   IconZoomIn,
   IconZoomOut,
 } from "@tabler/icons-react";
 import { AdamRMSError, adamrms, errorMessage } from "../bridge";
-import { savePlan, type LoadedPlan, type PlanFile } from "../data";
-import { noteSchema, uid, type PlanDocument, type Point } from "../model";
+import { savePicture, savePlan, type LoadedPlan, type PlanFile } from "../data";
+import {
+  backdropSchema,
+  noteSchema,
+  uid,
+  type PlanDocument,
+  type Point,
+} from "../model";
 import { EquipmentPanel } from "../adamrms";
 import { Paperwork } from "../paperwork/Paperwork";
 import { readLayouts, type ReportLayout } from "../paperwork/reports";
-import { SYMBOL_LIBRARY, fixtureTypeFromLibrary } from "../symbols";
+import {
+  SYMBOL_LIBRARY,
+  fixtureTypeFromLibrary,
+  searchLibrary,
+} from "../symbols";
 import { Canvas, type Tool } from "./Canvas";
 import {
   copyItems,
@@ -56,8 +69,10 @@ import {
   type Clip,
 } from "./edit";
 import { commit, redo, startHistory, undo, type History } from "./history";
+import { Inspector } from "./Inspector";
+import { distance } from "./geometry";
+import { sheet, type Layout } from "./layout";
 import { planPdf, download } from "./pdf";
-import type { Layout } from "./layout";
 
 const TOOLS: {
   tool: Tool;
@@ -94,6 +109,24 @@ const LIBRARY = "library:";
 
 /** The App's own value that holds the organisation's custom report layouts. */
 const LAYOUTS_KEY = "report-layouts";
+
+/** A file's bytes as a `data:` address, which the drawing and the PDF can both show. */
+const dataAddress = (blob: Blob) =>
+  new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+
+const pictureSize = (address: string) =>
+  new Promise<{ width: number; height: number }>((resolve, reject) => {
+    const image = new Image();
+    image.onload = () =>
+      resolve({ width: image.naturalWidth, height: image.naturalHeight });
+    image.onerror = () => reject(new Error("The file isn't a picture."));
+    image.src = address;
+  });
 
 const typing = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
@@ -134,7 +167,18 @@ export function Editor({
   const [saveState, setSaveState] = useState<
     "saved" | "saving" | "unsaved" | "stopped"
   >("saved");
+  /** Backdrop pictures as `data:` addresses, by file. */
+  const [images, setImages] = useState<Record<string, string>>({});
+  /** A backdrop being scaled: the two points picked on it, once they have been. */
+  const [scaling, setScaling] = useState<{
+    id: string;
+    from?: Point;
+    to?: Point;
+    lengthMm: number | string;
+  } | null>(null);
   const [paperwork, setPaperwork] = useState(false);
+  // The details panel starts closed where the frame is narrow.
+  const [details, setDetails] = useState(() => window.innerWidth >= 900);
   const [equipment, setEquipment] = useState(false);
   const zoom = useRef<((factor: number) => void) | null>(null);
   const clip = useRef<Clip | null>(null);
@@ -235,7 +279,7 @@ export function Editor({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (typing(e.target) || note) return;
+      if (typing(e.target) || note || scaling?.from) return;
       const command = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
       const done = () => e.preventDefault();
@@ -254,6 +298,7 @@ export function Editor({
       if (key === "escape") {
         setSelection([]);
         setTool("select");
+        setScaling(null);
         return;
       }
       if (readOnly) {
@@ -310,8 +355,9 @@ export function Editor({
       const picked = TOOLS.find((t) => t.key.toLowerCase() === key);
       if (picked) pickTool(picked.tool);
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // Capturing, so Escape still clears the selection while a tooltip is open.
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   });
 
   // --- The fixture picker, paperwork and equipment ---
@@ -332,11 +378,36 @@ export function Editor({
           (f) => f.category !== "accessory" && !onPlan.has(f.key),
         ).map((f) => ({
           value: LIBRARY + f.key,
-          label: f.manufacturer ? `${f.manufacturer} ${f.name}` : f.name,
+          label:
+            f.manufacturer && !f.name.startsWith(f.manufacturer)
+              ? `${f.manufacturer} ${f.name}`
+              : f.name,
         })),
       },
     ];
   }, [plan.fixtureTypes]);
+
+  // The library is searched by its own names and nicknames, best match first.
+  const searchTypes = (search: string) => {
+    const text = search.trim().toLowerCase();
+    if (!text) return typeChoices;
+    const found = searchLibrary(text, 50).map((f) => LIBRARY + f.key);
+    const [onPlan, library] = typeChoices;
+    return [
+      {
+        ...onPlan,
+        items: onPlan.items.filter((item) =>
+          item.label.toLowerCase().includes(text),
+        ),
+      },
+      {
+        ...library,
+        items: found.flatMap(
+          (value) => library.items.find((item) => item.value === value) ?? [],
+        ),
+      },
+    ].filter((group) => group.items.length);
+  };
 
   const fixtureIds = useMemo(
     () => new Set(plan.fixtures.map((f) => f.id)),
@@ -380,6 +451,93 @@ export function Editor({
             : `Couldn't save the custom report. ${errorMessage(error)}`,
       });
     }
+  };
+
+  // --- Backdrops ---
+
+  const wanted = plan.backdrops
+    .map((b) => `${b.file.on}:${b.file.fileUuid}`)
+    .join(",");
+  useEffect(() => {
+    let stale = false;
+    for (const { file } of latest.current.backdrops) {
+      if (images[file.fileUuid]) continue;
+      adamrms()
+        .files.get(file.fileUuid, file.on === "venue" ? { on: "venue" } : {})
+        .then(async ({ file: meta, data }) => {
+          const address = await dataAddress(
+            new Blob([data], { type: meta.mimeType ?? "image/png" }),
+          );
+          if (!stale)
+            setImages((all) => ({ ...all, [file.fileUuid]: address }));
+        })
+        // A picture that's gone leaves its outline on the plan.
+        .catch(() => undefined);
+    }
+    return () => {
+      stale = true;
+    };
+    // `wanted` says which pictures the plan has; `images` only grows.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wanted]);
+
+  const addBackdrop = async (picture: File | null) => {
+    if (!picture) return;
+    try {
+      const address = await dataAddress(picture);
+      const size = await pictureSize(address);
+      const type = picture.type.replace("image/", "").replace("jpeg", "jpg");
+      const fileUuid = await savePicture(
+        picture.name.replace(/\.[^.]+$/, ""),
+        type,
+        address.slice(address.indexOf(",") + 1),
+      );
+      // It starts four fifths of the sheet wide, to be scaled from two points.
+      const { centre, widthMm } = sheet(plan, layout);
+      const backdrop = backdropSchema.parse({
+        id: uid(),
+        layerId: plan.layers[0].id,
+        file: { on: "project", fileUuid },
+        at: centre,
+        widthMm: widthMm * 0.8,
+        heightMm: (widthMm * 0.8 * size.height) / size.width,
+      });
+      setImages((all) => ({ ...all, [fileUuid]: address }));
+      change({ ...plan, backdrops: [...plan.backdrops, backdrop] });
+      setSelection([backdrop.id]);
+      setTool("select");
+    } catch (error) {
+      notifications.show({
+        color: "red",
+        message: `Couldn't add the picture. ${errorMessage(error)}`,
+      });
+    }
+  };
+
+  /** Resizes a backdrop about the first point picked, so the two points are `lengthMm` apart. */
+  const applyScale = () => {
+    if (!scaling?.from || !scaling.to) return;
+    const length = Number(scaling.lengthMm);
+    const factor = length / distance(scaling.from, scaling.to);
+    const { from } = scaling;
+    if (!(factor > 0) || !Number.isFinite(factor)) return;
+    change({
+      ...plan,
+      backdrops: plan.backdrops.map((b) =>
+        b.id === scaling.id
+          ? {
+              ...b,
+              widthMm: b.widthMm * factor,
+              heightMm: b.heightMm * factor,
+              at: {
+                x: from.x + (b.at.x - from.x) * factor,
+                y: from.y + (b.at.y - from.y) * factor,
+              },
+            }
+          : b,
+      ),
+    });
+    setScaling(null);
   };
 
   // --- Notes ---
@@ -441,7 +599,7 @@ export function Editor({
     setExporting(true);
     try {
       download(
-        await planPdf(plan, layout),
+        await planPdf(plan, layout, images),
         `${plan.name}.pdf`,
         "application/pdf",
       );
@@ -464,12 +622,7 @@ export function Editor({
         flexDirection: "column",
       }}
     >
-      <Group
-        gap="xs"
-        p="xs"
-        wrap="nowrap"
-        style={{ overflowX: "auto", flexShrink: 0 }}
-      >
+      <Group gap="xs" p="xs" style={{ flexShrink: 0 }}>
         <Button
           variant="subtle"
           leftSection={<IconArrowLeft size={16} />}
@@ -496,6 +649,32 @@ export function Editor({
             </Tooltip>
           ))}
         </ActionIcon.Group>
+        {!readOnly && (
+          <FileButton
+            accept="image/png,image/jpeg,image/webp"
+            onChange={addBackdrop}
+          >
+            {(props) => (
+              <Tooltip label="Add a picture to draw over, such as a ground plan">
+                <ActionIcon
+                  size="lg"
+                  variant="default"
+                  aria-label="Add backdrop"
+                  style={{ flexShrink: 0 }}
+                  {...props}
+                >
+                  <IconPhoto size={18} />
+                </ActionIcon>
+              </Tooltip>
+            )}
+          </FileButton>
+        )}
+        {tool === "measure" && (
+          <Text size="sm" style={{ flexShrink: 0 }}>
+            Drag between two points on the picture that you know the distance
+            between.
+          </Text>
+        )}
         {tool === "fixture" && (
           <Select
             aria-label="Fixture type"
@@ -504,6 +683,7 @@ export function Editor({
             allowDeselect={false}
             searchable
             data={typeChoices}
+            filter={({ search }) => searchTypes(search)}
             value={typeId}
             onChange={(value) => {
               if (value?.startsWith(LIBRARY))
@@ -695,6 +875,15 @@ export function Editor({
           </Popover>
         )}
         <Button
+          variant={details ? "light" : "default"}
+          leftSection={<IconLayoutSidebarRight size={16} />}
+          aria-pressed={details}
+          onClick={() => setDetails((shown) => !shown)}
+          style={{ flexShrink: 0 }}
+        >
+          Details
+        </Button>
+        <Button
           variant={paperwork ? "light" : "default"}
           leftSection={<IconTable size={16} />}
           aria-pressed={paperwork}
@@ -721,27 +910,80 @@ export function Editor({
           Export PDF
         </Button>
       </Group>
-      <Box style={{ position: "relative", flex: 1, minHeight: 0 }}>
-        <Canvas
-          plan={plan}
-          layout={layout}
-          tool={tool}
-          typeId={typeId}
-          layerId={layerId}
-          gridMm={gridMm}
-          selection={selection}
-          onSelect={setSelection}
-          onChange={change}
-          onNote={(at) => setNote({ at, text: "" })}
-          onEditNote={(id) => {
-            const existing = plan.notes.find((n) => n.id === id);
-            if (existing) setNote({ id, at: existing.at, text: existing.text });
-          }}
-          readOnly={readOnly}
-          fitKey={fitKey}
-          zoomRef={zoom}
-        />
+      <Box style={{ display: "flex", flex: 1, minHeight: 0 }}>
+        <Box style={{ position: "relative", flex: 1, minWidth: 0 }}>
+          <Canvas
+            plan={plan}
+            layout={layout}
+            tool={tool}
+            typeId={typeId}
+            layerId={layerId}
+            gridMm={gridMm}
+            selection={selection}
+            onSelect={setSelection}
+            onChange={change}
+            onNote={(at) => setNote({ at, text: "" })}
+            onEditNote={(id) => {
+              const existing = plan.notes.find((n) => n.id === id);
+              if (existing)
+                setNote({ id, at: existing.at, text: existing.text });
+            }}
+            onMeasure={(from, to) => {
+              setScaling((s) => s && { ...s, from, to });
+              setTool("select");
+            }}
+            images={images}
+            readOnly={readOnly}
+            fitKey={fitKey}
+            zoomRef={zoom}
+          />
+        </Box>
+        {details && (
+          <Inspector
+            plan={plan}
+            layout={layout}
+            selection={chosen}
+            onChange={change}
+            onSelect={setSelection}
+            onDuplicate={() =>
+              paste(copyItems(plan, chosen), { x: step * 5, y: -step * 5 })
+            }
+            onDelete={remove}
+            onScaleBackdrop={(id) => {
+              setScaling({ id, lengthMm: "" });
+              setTool("measure");
+            }}
+            layerId={layerId}
+            onLayer={setLayerId}
+            readOnly={readOnly}
+          />
+        )}
       </Box>
+      <Modal
+        opened={!!scaling?.from}
+        onClose={() => setScaling(null)}
+        title="Set the picture's scale"
+      >
+        <Stack>
+          <NumberInput
+            label="Distance between the two points"
+            description="As it is in the real world. For example: 8000 for a stage 8 m wide."
+            suffix=" mm"
+            min={1}
+            data-autofocus
+            value={scaling?.lengthMm ?? ""}
+            onChange={(lengthMm) => setScaling((s) => s && { ...s, lengthMm })}
+          />
+          <Group justify="flex-end">
+            <Button variant="default" onClick={() => setScaling(null)}>
+              Cancel
+            </Button>
+            <Button onClick={applyScale} disabled={!Number(scaling?.lengthMm)}>
+              Set scale
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
       {paperwork && (
         <Box
           style={{

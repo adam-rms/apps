@@ -1,0 +1,1324 @@
+// The panel beside the drawing. With something selected it shows that thing's details to change,
+// and what can be done with the selection. With nothing selected it shows the plan's layers.
+import { useEffect, useState, type ReactNode } from "react";
+import {
+  ActionIcon,
+  Button,
+  Checkbox,
+  ColorInput,
+  Divider,
+  Group,
+  Menu,
+  NumberInput,
+  ScrollArea,
+  Select,
+  Stack,
+  Switch,
+  Text,
+  Textarea,
+  TextInput,
+  Tooltip,
+} from "@mantine/core";
+import {
+  IconCopy,
+  IconEye,
+  IconEyeOff,
+  IconFlipVertical,
+  IconLayoutAlignLeft,
+  IconLock,
+  IconLockOpen,
+  IconPlus,
+  IconPrinter,
+  IconPrinterOff,
+  IconRuler2,
+  IconStackBack,
+  IconStackFront,
+  IconTrash,
+} from "@tabler/icons-react";
+import {
+  layerSchema,
+  uid,
+  type Fixture,
+  type FixtureField,
+  type PlanDocument,
+  type Point,
+} from "../model";
+import {
+  alignItems,
+  distributeItems,
+  groupItems,
+  mirrorItems,
+  reorderItems,
+  ungroupItems,
+  type Edge,
+} from "./arrange";
+import { moveItems, rotateItems } from "./edit";
+import { fixturePlace, positionsById, type Layout } from "./layout";
+
+// --- Fields that change the plan once, when they're left, so typing isn't an undo step a key ---
+
+function TextField({
+  label,
+  value,
+  onCommit,
+  multiline,
+  disabled,
+}: {
+  label: string;
+  value: string;
+  onCommit: (value: string) => void;
+  multiline?: boolean;
+  disabled?: boolean;
+}) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  const props = {
+    label,
+    size: "xs" as const,
+    value: draft,
+    disabled,
+    onBlur: () => draft !== value && onCommit(draft),
+  };
+  return multiline ? (
+    <Textarea
+      {...props}
+      autosize
+      minRows={2}
+      onChange={(e) => setDraft(e.currentTarget.value)}
+    />
+  ) : (
+    <TextInput
+      {...props}
+      onChange={(e) => setDraft(e.currentTarget.value)}
+      onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+    />
+  );
+}
+
+function NumberField({
+  label,
+  value,
+  onCommit,
+  suffix,
+  min,
+  max,
+  step,
+  disabled,
+}: {
+  label: string;
+  value: number | null;
+  /** Called with null when the field is emptied. */
+  onCommit: (value: number | null) => void;
+  suffix?: string;
+  min?: number;
+  max?: number;
+  step?: number;
+  disabled?: boolean;
+}) {
+  const [draft, setDraft] = useState<number | string>(value ?? "");
+  useEffect(() => setDraft(value ?? ""), [value]);
+  const commit = () => {
+    const next = draft === "" ? null : Number(draft);
+    if (next !== value && (next === null || Number.isFinite(next)))
+      onCommit(next);
+  };
+  return (
+    <NumberInput
+      label={label}
+      size="xs"
+      value={draft}
+      onChange={setDraft}
+      onBlur={commit}
+      onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+      suffix={suffix}
+      min={min}
+      max={max}
+      step={step}
+      decimalScale={2}
+      disabled={disabled}
+    />
+  );
+}
+
+const round = (n: number) => Math.round(n * 100) / 100;
+
+const SHOWN_IN = [
+  { value: "both", label: "Both layouts" },
+  { value: "scaled", label: "To scale only" },
+  { value: "schematic", label: "Schematic only" },
+];
+
+const FIELD_NAMES: Record<FixtureField, string> = {
+  unit: "Unit",
+  channel: "Channel",
+  dimmer: "Dimmer",
+  address: "Address",
+  circuit: "Circuit",
+  colour: "Colour",
+  frost: "Frost",
+  gobo: "Gobo",
+  purpose: "Purpose",
+  notes: "Notes",
+};
+
+const DASHES: Record<string, number[]> = {
+  solid: [],
+  dashed: [3, 1.5],
+  dotted: [0.5, 1],
+  "centre line": [6, 1.5, 1, 1.5],
+};
+
+export interface InspectorProps {
+  plan: PlanDocument;
+  layout: Layout;
+  /** What's selected that can be changed. */
+  selection: string[];
+  onChange: (next: PlanDocument, label: string) => void;
+  onSelect: (ids: string[]) => void;
+  onDuplicate: () => void;
+  onDelete: () => void;
+  /** Starts measuring a backdrop between two points, to set its scale. */
+  onScaleBackdrop: (id: string) => void;
+  /** The layer new things go on. */
+  layerId: string;
+  onLayer: (id: string) => void;
+  readOnly: boolean;
+}
+
+export function Inspector(props: InspectorProps) {
+  return (
+    <ScrollArea
+      w={280}
+      style={{
+        flexShrink: 0,
+        borderLeft: "1px solid var(--mantine-color-default-border)",
+      }}
+    >
+      <Stack gap="xs" p="sm">
+        {props.selection.length ? (
+          <Selected {...props} />
+        ) : (
+          <Layers {...props} />
+        )}
+      </Stack>
+    </ScrollArea>
+  );
+}
+
+// --- Layers ---
+
+function Layers({
+  plan,
+  onChange,
+  layerId,
+  onLayer,
+  readOnly,
+}: InspectorProps) {
+  const set = (id: string, patch: Partial<PlanDocument["layers"][number]>) =>
+    onChange(
+      {
+        ...plan,
+        layers: plan.layers.map((l) => (l.id === id ? { ...l, ...patch } : l)),
+      },
+      "Change layer",
+    );
+  const add = () => {
+    const layer = layerSchema.parse({
+      id: uid(),
+      name: `Layer ${plan.layers.length + 1}`,
+    });
+    onChange({ ...plan, layers: [...plan.layers, layer] }, "Add layer");
+    onLayer(layer.id);
+  };
+  /** Deletes a layer. What was on it moves to the layer below, or the one above the bottom. */
+  const remove = (id: string) => {
+    const index = plan.layers.findIndex((l) => l.id === id);
+    const to = plan.layers[index > 0 ? index - 1 : 1].id;
+    const move = <T extends { layerId: string }>(list: T[]) =>
+      list.map((item) =>
+        item.layerId === id ? { ...item, layerId: to } : item,
+      );
+    onChange(
+      {
+        ...plan,
+        layers: plan.layers.filter((l) => l.id !== id),
+        positions: move(plan.positions),
+        fixtures: move(plan.fixtures),
+        shapes: move(plan.shapes),
+        notes: move(plan.notes),
+        backdrops: move(plan.backdrops),
+      },
+      "Delete layer",
+    );
+    if (layerId === id) onLayer(to);
+  };
+  const toggle = (
+    label: string,
+    on: boolean,
+    On: typeof IconEye,
+    Off: typeof IconEye,
+    click: () => void,
+  ) => (
+    <Tooltip label={label}>
+      <ActionIcon
+        variant="subtle"
+        color={on ? undefined : "gray"}
+        aria-label={label}
+        aria-pressed={on}
+        disabled={readOnly}
+        onClick={click}
+      >
+        {on ? <On size={16} /> : <Off size={16} />}
+      </ActionIcon>
+    </Tooltip>
+  );
+
+  return (
+    <>
+      <Group justify="space-between">
+        <Text fw={600} size="sm">
+          Layers
+        </Text>
+        {!readOnly && (
+          <Button
+            size="compact-xs"
+            variant="default"
+            leftSection={<IconPlus size={14} />}
+            onClick={add}
+          >
+            New layer
+          </Button>
+        )}
+      </Group>
+      <Text size="xs" c="dimmed">
+        Drawn from the bottom of this list up. New things go on the layer chosen
+        in the toolbar.
+      </Text>
+      {[...plan.layers].reverse().map((layer) => (
+        <Stack key={layer.id} gap={2}>
+          <TextField
+            label=""
+            value={layer.name}
+            disabled={readOnly}
+            onCommit={(name) => name.trim() && set(layer.id, { name })}
+          />
+          <Group gap={2}>
+            {toggle(
+              layer.visible ? "Hide layer" : "Show layer",
+              layer.visible,
+              IconEye,
+              IconEyeOff,
+              () => set(layer.id, { visible: !layer.visible }),
+            )}
+            {toggle(
+              layer.locked ? "Unlock layer" : "Lock layer",
+              !layer.locked,
+              IconLockOpen,
+              IconLock,
+              () => set(layer.id, { locked: !layer.locked }),
+            )}
+            {toggle(
+              layer.printed ? "Leave off the printed plan" : "Print layer",
+              layer.printed,
+              IconPrinter,
+              IconPrinterOff,
+              () => set(layer.id, { printed: !layer.printed }),
+            )}
+            <Checkbox
+              size="xs"
+              ml="xs"
+              label="Grey"
+              checked={layer.greyed}
+              disabled={readOnly}
+              onChange={(e) =>
+                set(layer.id, { greyed: e.currentTarget.checked })
+              }
+            />
+            {!readOnly && plan.layers.length > 1 && (
+              <Tooltip label="Delete layer">
+                <ActionIcon
+                  variant="subtle"
+                  color="red"
+                  ml="auto"
+                  aria-label={`Delete layer ${layer.name}`}
+                  onClick={() => remove(layer.id)}
+                >
+                  <IconTrash size={16} />
+                </ActionIcon>
+              </Tooltip>
+            )}
+          </Group>
+        </Stack>
+      ))}
+    </>
+  );
+}
+
+// --- The selection ---
+
+function Selected(props: InspectorProps) {
+  const { plan, layout, selection, onChange, onDuplicate, onDelete, readOnly } =
+    props;
+  const chosen = new Set(selection);
+  const fixtures = plan.fixtures.filter((f) => chosen.has(f.id));
+  const positions = plan.positions.filter((p) => chosen.has(p.id));
+  const shapes = plan.shapes.filter((s) => chosen.has(s.id));
+  const notes = plan.notes.filter((n) => chosen.has(n.id));
+  const backdrops = plan.backdrops.filter((b) => chosen.has(b.id));
+  const all = [...positions, ...fixtures, ...shapes, ...notes, ...backdrops];
+  const grouped = all.some((item) => item.groupId);
+
+  const kinds = [
+    [fixtures.length, "fixture", "fixtures"],
+    [positions.length, "position", "positions"],
+    [shapes.length, "shape", "shapes"],
+    [notes.length, "note", "notes"],
+    [backdrops.length, "backdrop", "backdrops"],
+  ] as const;
+  const title = kinds
+    .filter(([count]) => count)
+    .map(([count, one, many]) => `${count} ${count === 1 ? one : many}`)
+    .join(", ");
+
+  const act = (next: PlanDocument, label: string) => onChange(next, label);
+  const align = (edge: Edge) =>
+    act(alignItems(plan, selection, edge, layout), "Align");
+  const layerIds = new Set(all.map((item) => item.layerId));
+  const setLayer = (layerId: string) => {
+    const move = <T extends { id: string; layerId: string }>(list: T[]) =>
+      list.map((item) => (chosen.has(item.id) ? { ...item, layerId } : item));
+    act(
+      {
+        ...plan,
+        positions: move(plan.positions),
+        fixtures: move(plan.fixtures),
+        shapes: move(plan.shapes),
+        notes: move(plan.notes),
+        backdrops: move(plan.backdrops),
+      },
+      "Move to layer",
+    );
+  };
+
+  return (
+    <>
+      <Text fw={600} size="sm">
+        {title}
+      </Text>
+      {!readOnly && (
+        <>
+          <Group gap={4}>
+            <Tooltip label="Bring to front">
+              <ActionIcon
+                variant="default"
+                aria-label="Bring to front"
+                onClick={() =>
+                  act(reorderItems(plan, selection, "front"), "Bring to front")
+                }
+              >
+                <IconStackFront size={16} />
+              </ActionIcon>
+            </Tooltip>
+            <Tooltip label="Send to back">
+              <ActionIcon
+                variant="default"
+                aria-label="Send to back"
+                onClick={() =>
+                  act(reorderItems(plan, selection, "back"), "Send to back")
+                }
+              >
+                <IconStackBack size={16} />
+              </ActionIcon>
+            </Tooltip>
+            <Tooltip label="Mirror across the centre line">
+              <ActionIcon
+                variant="default"
+                aria-label="Mirror across the centre line"
+                onClick={() =>
+                  act(mirrorItems(plan, selection, layout), "Mirror")
+                }
+              >
+                <IconFlipVertical size={16} />
+              </ActionIcon>
+            </Tooltip>
+            <Menu position="bottom-start">
+              <Menu.Target>
+                <Tooltip label="Align and space">
+                  <ActionIcon
+                    variant="default"
+                    aria-label="Align and space"
+                    disabled={selection.length < 2}
+                  >
+                    <IconLayoutAlignLeft size={16} />
+                  </ActionIcon>
+                </Tooltip>
+              </Menu.Target>
+              <Menu.Dropdown>
+                <Menu.Item onClick={() => align("left")}>Align left</Menu.Item>
+                <Menu.Item onClick={() => align("centre")}>
+                  Align centres
+                </Menu.Item>
+                <Menu.Item onClick={() => align("right")}>
+                  Align right
+                </Menu.Item>
+                <Menu.Item onClick={() => align("top")}>Align top</Menu.Item>
+                <Menu.Item onClick={() => align("middle")}>
+                  Align middles
+                </Menu.Item>
+                <Menu.Item onClick={() => align("bottom")}>
+                  Align bottom
+                </Menu.Item>
+                <Menu.Divider />
+                <Menu.Item
+                  onClick={() =>
+                    act(
+                      distributeItems(plan, selection, "x", layout),
+                      "Space evenly",
+                    )
+                  }
+                >
+                  Space evenly across
+                </Menu.Item>
+                <Menu.Item
+                  onClick={() =>
+                    act(
+                      distributeItems(plan, selection, "y", layout),
+                      "Space evenly",
+                    )
+                  }
+                >
+                  Space evenly up and down
+                </Menu.Item>
+              </Menu.Dropdown>
+            </Menu>
+            <Tooltip label="Duplicate">
+              <ActionIcon
+                variant="default"
+                aria-label="Duplicate"
+                onClick={onDuplicate}
+              >
+                <IconCopy size={16} />
+              </ActionIcon>
+            </Tooltip>
+            <Tooltip label="Delete">
+              <ActionIcon
+                variant="default"
+                color="red"
+                aria-label="Delete"
+                onClick={onDelete}
+              >
+                <IconTrash size={16} />
+              </ActionIcon>
+            </Tooltip>
+          </Group>
+          <Group gap={4}>
+            <Button
+              size="compact-xs"
+              variant="default"
+              disabled={selection.length < 2}
+              onClick={() => act(groupItems(plan, selection), "Group")}
+            >
+              Group
+            </Button>
+            <Button
+              size="compact-xs"
+              variant="default"
+              disabled={!grouped}
+              onClick={() => act(ungroupItems(plan, selection), "Ungroup")}
+            >
+              Ungroup
+            </Button>
+          </Group>
+          <Select
+            label="Layer"
+            size="xs"
+            allowDeselect={false}
+            placeholder="Several layers"
+            data={plan.layers.map((l) => ({ value: l.id, label: l.name }))}
+            value={layerIds.size === 1 ? [...layerIds][0] : null}
+            onChange={(value) => value && setLayer(value)}
+          />
+        </>
+      )}
+      {fixtures.length > 0 && fixtures.length === all.length && (
+        <FixtureFields {...props} fixtures={fixtures} />
+      )}
+      {positions.length === 1 && all.length === 1 && (
+        <PositionFields {...props} id={positions[0].id} />
+      )}
+      {shapes.length > 0 && shapes.length === all.length && (
+        <ShapeFields {...props} ids={shapes.map((s) => s.id)} />
+      )}
+      {notes.length > 0 && notes.length === all.length && (
+        <NoteFields {...props} ids={notes.map((n) => n.id)} />
+      )}
+      {backdrops.length === 1 && all.length === 1 && (
+        <BackdropFields {...props} id={backdrops[0].id} />
+      )}
+    </>
+  );
+}
+
+const Section = ({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) => (
+  <>
+    <Divider label={title} labelPosition="left" mt={4} />
+    {children}
+  </>
+);
+
+/** `value` if every one of `items` has it for `key`, or `otherwise` if they differ. */
+function shared<T, K extends keyof T>(
+  items: T[],
+  key: K,
+  otherwise: T[K],
+): T[K] {
+  const first = items[0][key];
+  return items.every((item) => item[key] === first) ? first : otherwise;
+}
+
+function FixtureFields({
+  plan,
+  layout,
+  onChange,
+  readOnly,
+  fixtures,
+}: InspectorProps & { fixtures: Fixture[] }) {
+  const ids = fixtures.map((f) => f.id);
+  const chosen = new Set(ids);
+  const set = (patch: Partial<Fixture>, label: string) =>
+    onChange(
+      {
+        ...plan,
+        fixtures: plan.fixtures.map((f) =>
+          chosen.has(f.id) ? { ...f, ...patch } : f,
+        ),
+      },
+      label,
+    );
+  const one = fixtures.length === 1 ? fixtures[0] : null;
+  const positions = positionsById(plan);
+  const drawn = one && fixturePlace(one, layout, positions);
+  const moveTo = (to: Partial<Point>) => {
+    if (!drawn) return;
+    onChange(
+      moveItems(
+        plan,
+        ids,
+        {
+          x: (to.x ?? drawn.at.x) - drawn.at.x,
+          y: (to.y ?? drawn.at.y) - drawn.at.y,
+        },
+        layout,
+        60,
+      ),
+      "Move",
+    );
+  };
+  const typeIds = new Set(fixtures.map((f) => f.typeId));
+  const type =
+    typeIds.size === 1
+      ? plan.fixtureTypes.find((t) => t.id === fixtures[0].typeId)
+      : undefined;
+  const text = (field: Exclude<FixtureField, "address">) => (
+    <TextField
+      key={field}
+      label={FIELD_NAMES[field]}
+      value={shared(fixtures, field, "")}
+      disabled={readOnly}
+      multiline={field === "notes"}
+      onCommit={(value) => set({ [field]: value }, `Set ${field}`)}
+    />
+  );
+
+  return (
+    <>
+      <Section title="Fixture">
+        <Select
+          label="Type"
+          size="xs"
+          searchable
+          allowDeselect={false}
+          placeholder="Several types"
+          disabled={readOnly}
+          data={plan.fixtureTypes.map((t) => ({ value: t.id, label: t.name }))}
+          value={typeIds.size === 1 ? fixtures[0].typeId : null}
+          onChange={(typeId) => typeId && set({ typeId }, "Change type")}
+        />
+        {one && (
+          <Text size="xs" c="dimmed">
+            {one.positionId
+              ? `On ${positions.get(one.positionId)?.name}`
+              : "Not on a position"}
+          </Text>
+        )}
+        {drawn && (
+          <Group grow gap="xs">
+            <NumberField
+              label="Across"
+              suffix=" mm"
+              value={round(drawn.at.x)}
+              disabled={readOnly}
+              onCommit={(x) => x !== null && moveTo({ x })}
+            />
+            <NumberField
+              label="Upstage"
+              suffix=" mm"
+              value={round(drawn.at.y)}
+              disabled={readOnly}
+              onCommit={(y) => y !== null && moveTo({ y })}
+            />
+          </Group>
+        )}
+        {drawn && (
+          <NumberField
+            label="Rotation"
+            suffix="°"
+            value={round(drawn.rotation)}
+            disabled={readOnly}
+            onCommit={(to) =>
+              to !== null &&
+              onChange(
+                rotateItems(plan, ids, to - drawn.rotation, layout),
+                "Rotate",
+              )
+            }
+          />
+        )}
+        <Switch
+          size="xs"
+          label="In use"
+          description="Off draws it in grey and leaves it out of the hookup."
+          checked={shared(fixtures, "inUse", true)}
+          disabled={readOnly}
+          onChange={(e) =>
+            set({ inUse: e.currentTarget.checked }, "Set in use")
+          }
+        />
+        <ColorInput
+          label="Fill"
+          size="xs"
+          placeholder="None"
+          disabled={readOnly}
+          value={shared(fixtures, "fill", null) ?? ""}
+          onChangeEnd={(fill) => set({ fill: fill || null }, "Set fill")}
+        />
+      </Section>
+      <Section title="Paperwork">
+        <Group grow gap="xs">
+          {text("unit")}
+          {text("channel")}
+        </Group>
+        <Group grow gap="xs">
+          {text("dimmer")}
+          {text("circuit")}
+        </Group>
+        {one && (
+          <Group grow gap="xs">
+            <NumberField
+              label="Universe"
+              min={1}
+              max={32768}
+              value={one.universe}
+              disabled={readOnly}
+              onCommit={(universe) => set({ universe }, "Set universe")}
+            />
+            <NumberField
+              label="Address"
+              min={1}
+              max={512}
+              value={one.address}
+              disabled={readOnly}
+              onCommit={(address) => set({ address }, "Set address")}
+            />
+          </Group>
+        )}
+        <Group grow gap="xs">
+          {text("colour")}
+          {text("gobo")}
+        </Group>
+        {text("purpose")}
+        {text("notes")}
+      </Section>
+      {type && type.labels.length > 0 && (
+        <Section title="Labels shown">
+          {type.labels.map((slot) => (
+            <Checkbox
+              key={slot.field}
+              size="xs"
+              label={FIELD_NAMES[slot.field]}
+              disabled={readOnly}
+              checked={fixtures.every(
+                (f) => !f.hiddenLabels.includes(slot.field),
+              )}
+              onChange={(e) => {
+                const show = e.currentTarget.checked;
+                onChange(
+                  {
+                    ...plan,
+                    fixtures: plan.fixtures.map((f) =>
+                      chosen.has(f.id)
+                        ? {
+                            ...f,
+                            hiddenLabels: show
+                              ? f.hiddenLabels.filter((x) => x !== slot.field)
+                              : [...new Set([...f.hiddenLabels, slot.field])],
+                          }
+                        : f,
+                    ),
+                  },
+                  show ? "Show label" : "Hide label",
+                );
+              }}
+            />
+          ))}
+        </Section>
+      )}
+    </>
+  );
+}
+
+function PositionFields({
+  plan,
+  onChange,
+  readOnly,
+  id,
+}: InspectorProps & { id: string }) {
+  const position = plan.positions.find((p) => p.id === id)!;
+  const set = (patch: Partial<typeof position>, label: string) =>
+    onChange(
+      {
+        ...plan,
+        positions: plan.positions.map((p) =>
+          p.id === id ? { ...p, ...patch } : p,
+        ),
+      },
+      label,
+    );
+  const count = plan.fixtures.filter((f) => f.positionId === id).length;
+  return (
+    <Section title="Position">
+      <TextField
+        label="Name"
+        value={position.name}
+        disabled={readOnly}
+        onCommit={(name) => set({ name }, "Rename position")}
+      />
+      <Select
+        label="Kind"
+        size="xs"
+        allowDeselect={false}
+        disabled={readOnly}
+        data={[
+          { value: "bar", label: "Bar" },
+          { value: "truss", label: "Truss" },
+          { value: "boom", label: "Boom" },
+          { value: "ladder", label: "Ladder" },
+          { value: "floor", label: "Floor" },
+          { value: "other", label: "Other" },
+        ]}
+        value={position.kind}
+        onChange={(kind) =>
+          kind && set({ kind: kind as typeof position.kind }, "Set kind")
+        }
+      />
+      <Group grow gap="xs">
+        <NumberField
+          label="Height"
+          suffix=" mm"
+          value={position.z}
+          disabled={readOnly}
+          onCommit={(z) => set({ z }, "Set height")}
+        />
+        <NumberField
+          label="Width drawn"
+          suffix=" mm"
+          min={0}
+          max={5000}
+          value={position.widthMm}
+          disabled={readOnly}
+          onCommit={(widthMm) =>
+            widthMm !== null && set({ widthMm }, "Set width")
+          }
+        />
+      </Group>
+      <Select
+        label="Name shown"
+        size="xs"
+        allowDeselect={false}
+        disabled={readOnly}
+        data={[
+          { value: "start", label: "At the start" },
+          { value: "end", label: "At the end" },
+          { value: "both", label: "At both ends" },
+          { value: "none", label: "Not shown" },
+        ]}
+        value={position.nameShown}
+        onChange={(nameShown) =>
+          nameShown &&
+          set(
+            { nameShown: nameShown as typeof position.nameShown },
+            "Set name shown",
+          )
+        }
+      />
+      <Select
+        label="Units numbered from"
+        size="xs"
+        allowDeselect={false}
+        disabled={readOnly}
+        data={[
+          { value: "start", label: "The start" },
+          { value: "end", label: "The end" },
+        ]}
+        value={position.numberedFrom}
+        onChange={(numberedFrom) =>
+          numberedFrom &&
+          set(
+            { numberedFrom: numberedFrom as typeof position.numberedFrom },
+            "Set numbering",
+          )
+        }
+      />
+      <Text size="xs" c="dimmed">
+        {count === 1 ? "1 fixture on it." : `${count} fixtures on it.`}
+      </Text>
+    </Section>
+  );
+}
+
+function ShapeFields({
+  plan,
+  onChange,
+  readOnly,
+  ids,
+}: InspectorProps & { ids: string[] }) {
+  const chosen = new Set(ids);
+  const shapes = plan.shapes.filter((s) => chosen.has(s.id));
+  const first = shapes[0];
+  const patch = (
+    change: (shape: typeof first) => typeof first,
+    label: string,
+  ) =>
+    onChange(
+      {
+        ...plan,
+        shapes: plan.shapes.map((s) => (chosen.has(s.id) ? change(s) : s)),
+      },
+      label,
+    );
+  const dash =
+    Object.entries(DASHES).find(
+      ([, d]) => d.join() === first.stroke.dashPaperMm.join(),
+    )?.[0] ?? null;
+  const one = shapes.length === 1 ? first : null;
+  return (
+    <Section title="Shape">
+      <Group grow gap="xs">
+        <ColorInput
+          label="Line"
+          size="xs"
+          disabled={readOnly}
+          value={first.stroke.colour}
+          onChangeEnd={(colour) =>
+            patch(
+              (s) => ({ ...s, stroke: { ...s.stroke, colour } }),
+              "Set line colour",
+            )
+          }
+        />
+        <NumberField
+          label="Weight"
+          suffix=" mm"
+          min={0}
+          max={10}
+          step={0.05}
+          value={first.stroke.widthPaperMm}
+          disabled={readOnly}
+          onCommit={(widthPaperMm) =>
+            widthPaperMm !== null &&
+            patch(
+              (s) => ({ ...s, stroke: { ...s.stroke, widthPaperMm } }),
+              "Set line weight",
+            )
+          }
+        />
+      </Group>
+      <Select
+        label="Line style"
+        size="xs"
+        allowDeselect={false}
+        placeholder="Custom"
+        disabled={readOnly}
+        data={Object.keys(DASHES).map((name) => ({
+          value: name,
+          label: name[0].toUpperCase() + name.slice(1),
+        }))}
+        value={dash}
+        onChange={(name) =>
+          name &&
+          patch(
+            (s) => ({
+              ...s,
+              stroke: { ...s.stroke, dashPaperMm: DASHES[name] },
+            }),
+            "Set line style",
+          )
+        }
+      />
+      <Group grow gap="xs">
+        <ColorInput
+          label="Fill"
+          size="xs"
+          placeholder="None"
+          disabled={readOnly}
+          value={first.fill ?? ""}
+          onChangeEnd={(fill) =>
+            patch((s) => ({ ...s, fill: fill || null }), "Set fill")
+          }
+        />
+        <NumberField
+          label="Opacity"
+          suffix="%"
+          min={0}
+          max={100}
+          value={Math.round(first.opacity * 100)}
+          disabled={readOnly}
+          onCommit={(percent) =>
+            percent !== null &&
+            patch((s) => ({ ...s, opacity: percent / 100 }), "Set opacity")
+          }
+        />
+      </Group>
+      {one?.kind === "rectangle" && (
+        <Group grow gap="xs">
+          <NumberField
+            label="Width"
+            suffix=" mm"
+            min={0}
+            value={round(one.widthMm)}
+            disabled={readOnly}
+            onCommit={(widthMm) =>
+              widthMm !== null &&
+              patch(
+                (s) => (s.kind === "rectangle" ? { ...s, widthMm } : s),
+                "Set size",
+              )
+            }
+          />
+          <NumberField
+            label="Height"
+            suffix=" mm"
+            min={0}
+            value={round(one.heightMm)}
+            disabled={readOnly}
+            onCommit={(heightMm) =>
+              heightMm !== null &&
+              patch(
+                (s) => (s.kind === "rectangle" ? { ...s, heightMm } : s),
+                "Set size",
+              )
+            }
+          />
+        </Group>
+      )}
+      {one?.kind === "ellipse" && (
+        <Group grow gap="xs">
+          <NumberField
+            label="Width"
+            suffix=" mm"
+            min={0}
+            value={round(one.radiusXMm * 2)}
+            disabled={readOnly}
+            onCommit={(width) =>
+              width !== null &&
+              patch(
+                (s) =>
+                  s.kind === "ellipse" ? { ...s, radiusXMm: width / 2 } : s,
+                "Set size",
+              )
+            }
+          />
+          <NumberField
+            label="Height"
+            suffix=" mm"
+            min={0}
+            value={round(one.radiusYMm * 2)}
+            disabled={readOnly}
+            onCommit={(height) =>
+              height !== null &&
+              patch(
+                (s) =>
+                  s.kind === "ellipse" ? { ...s, radiusYMm: height / 2 } : s,
+                "Set size",
+              )
+            }
+          />
+        </Group>
+      )}
+      {one && (one.kind === "rectangle" || one.kind === "ellipse") && (
+        <NumberField
+          label="Rotation"
+          suffix="°"
+          value={round(one.rotation)}
+          disabled={readOnly}
+          onCommit={(rotation) =>
+            rotation !== null &&
+            patch(
+              (s) =>
+                s.kind === "rectangle" || s.kind === "ellipse"
+                  ? { ...s, rotation }
+                  : s,
+              "Rotate",
+            )
+          }
+        />
+      )}
+      {one?.kind === "polyline" && (
+        <>
+          <Select
+            label="Arrows"
+            size="xs"
+            allowDeselect={false}
+            disabled={readOnly}
+            data={[
+              { value: "none", label: "None" },
+              { value: "start", label: "At the start" },
+              { value: "end", label: "At the end" },
+              { value: "both", label: "At both ends" },
+            ]}
+            value={one.arrows}
+            onChange={(arrows) =>
+              arrows &&
+              patch(
+                (s) =>
+                  s.kind === "polyline"
+                    ? { ...s, arrows: arrows as typeof one.arrows }
+                    : s,
+                "Set arrows",
+              )
+            }
+          />
+        </>
+      )}
+      <Select
+        label="Shown in"
+        size="xs"
+        allowDeselect={false}
+        disabled={readOnly}
+        data={SHOWN_IN}
+        value={first.shownIn}
+        onChange={(shownIn) =>
+          shownIn &&
+          patch(
+            (s) => ({ ...s, shownIn: shownIn as typeof first.shownIn }),
+            "Set layouts",
+          )
+        }
+      />
+    </Section>
+  );
+}
+
+function NoteFields({
+  plan,
+  onChange,
+  readOnly,
+  ids,
+}: InspectorProps & { ids: string[] }) {
+  const chosen = new Set(ids);
+  const notes = plan.notes.filter((n) => chosen.has(n.id));
+  const first = notes[0];
+  const set = (patch: Partial<typeof first>, label: string) =>
+    onChange(
+      {
+        ...plan,
+        notes: plan.notes.map((n) =>
+          chosen.has(n.id) ? { ...n, ...patch } : n,
+        ),
+      },
+      label,
+    );
+  return (
+    <Section title="Note">
+      {notes.length === 1 && (
+        <TextField
+          label="Text"
+          multiline
+          value={first.text}
+          disabled={readOnly}
+          onCommit={(text) => text.trim() && set({ text }, "Edit note")}
+        />
+      )}
+      <Group grow gap="xs">
+        <NumberField
+          label="Size on paper"
+          suffix=" mm"
+          min={0.5}
+          max={200}
+          step={0.5}
+          value={first.sizePaperMm}
+          disabled={readOnly}
+          onCommit={(sizePaperMm) =>
+            sizePaperMm !== null && set({ sizePaperMm }, "Set text size")
+          }
+        />
+        <ColorInput
+          label="Colour"
+          size="xs"
+          disabled={readOnly}
+          value={first.colour}
+          onChangeEnd={(colour) => set({ colour }, "Set colour")}
+        />
+      </Group>
+      <Group gap="md">
+        <Checkbox
+          size="xs"
+          label="Bold"
+          checked={first.bold}
+          disabled={readOnly}
+          onChange={(e) => set({ bold: e.currentTarget.checked }, "Set bold")}
+        />
+        <Checkbox
+          size="xs"
+          label="Italic"
+          checked={first.italic}
+          disabled={readOnly}
+          onChange={(e) =>
+            set({ italic: e.currentTarget.checked }, "Set italic")
+          }
+        />
+      </Group>
+      <Group grow gap="xs">
+        <Select
+          label="Aligned"
+          size="xs"
+          allowDeselect={false}
+          disabled={readOnly}
+          data={[
+            { value: "left", label: "Left" },
+            { value: "centre", label: "Centre" },
+            { value: "right", label: "Right" },
+          ]}
+          value={first.align}
+          onChange={(align) =>
+            align &&
+            set({ align: align as typeof first.align }, "Set alignment")
+          }
+        />
+        <NumberField
+          label="Rotation"
+          suffix="°"
+          value={round(first.rotation)}
+          disabled={readOnly}
+          onCommit={(rotation) =>
+            rotation !== null && set({ rotation }, "Rotate")
+          }
+        />
+      </Group>
+      <Select
+        label="Shown in"
+        size="xs"
+        allowDeselect={false}
+        disabled={readOnly}
+        data={SHOWN_IN}
+        value={first.shownIn}
+        onChange={(shownIn) =>
+          shownIn &&
+          set({ shownIn: shownIn as typeof first.shownIn }, "Set layouts")
+        }
+      />
+    </Section>
+  );
+}
+
+function BackdropFields({
+  plan,
+  onChange,
+  onScaleBackdrop,
+  readOnly,
+  id,
+}: InspectorProps & { id: string }) {
+  const backdrop = plan.backdrops.find((b) => b.id === id)!;
+  const set = (patch: Partial<typeof backdrop>, label: string) =>
+    onChange(
+      {
+        ...plan,
+        backdrops: plan.backdrops.map((b) =>
+          b.id === id ? { ...b, ...patch } : b,
+        ),
+      },
+      label,
+    );
+  return (
+    <Section title="Backdrop">
+      <NumberField
+        label="Width"
+        suffix=" mm"
+        min={1}
+        value={round(backdrop.widthMm)}
+        disabled={readOnly}
+        onCommit={(widthMm) =>
+          widthMm &&
+          set(
+            {
+              widthMm,
+              // The picture keeps its shape.
+              heightMm: (backdrop.heightMm * widthMm) / backdrop.widthMm,
+            },
+            "Set size",
+          )
+        }
+      />
+      {!readOnly && (
+        <Button
+          size="xs"
+          variant="default"
+          leftSection={<IconRuler2 size={16} />}
+          onClick={() => onScaleBackdrop(id)}
+        >
+          Set scale from two points
+        </Button>
+      )}
+      <Group grow gap="xs">
+        <NumberField
+          label="Opacity"
+          suffix="%"
+          min={0}
+          max={100}
+          value={Math.round(backdrop.opacity * 100)}
+          disabled={readOnly}
+          onCommit={(percent) =>
+            percent !== null && set({ opacity: percent / 100 }, "Set opacity")
+          }
+        />
+        <NumberField
+          label="Rotation"
+          suffix="°"
+          value={round(backdrop.rotation)}
+          disabled={readOnly}
+          onCommit={(rotation) =>
+            rotation !== null && set({ rotation }, "Rotate")
+          }
+        />
+      </Group>
+      <Select
+        label="Shown in"
+        size="xs"
+        allowDeselect={false}
+        disabled={readOnly}
+        data={SHOWN_IN}
+        value={backdrop.shownIn}
+        onChange={(shownIn) =>
+          shownIn &&
+          set({ shownIn: shownIn as typeof backdrop.shownIn }, "Set layouts")
+        }
+      />
+    </Section>
+  );
+}

@@ -63,7 +63,8 @@ export type Tool =
   | "line"
   | "rectangle"
   | "ellipse"
-  | "note";
+  | "note"
+  | "measure";
 
 export interface View {
   /** The point of the plan at the middle of the canvas. */
@@ -89,6 +90,8 @@ export interface CanvasProps {
   onChange: (next: PlanDocument, label: string) => void;
   /** The note tool was used at a point: the editor asks for its text. */
   onNote: (at: Point) => void;
+  /** The measure tool was dragged between two points of the plan. */
+  onMeasure?: (from: Point, to: Point) => void;
   /** A note was opened to change its text. */
   onEditNote: (id: string) => void;
   readOnly: boolean;
@@ -121,6 +124,8 @@ type Drag =
     }
   | { kind: "rotate"; id: string; centre: Point; from: number }
   | { kind: "point"; id: string; index: number }
+  /** A corner of a rectangle or ellipse is dragged, and the corner opposite stays put. */
+  | { kind: "resize"; id: string; fixed: Point }
   | { kind: "box"; start: Point; current: Point; adding: boolean }
   | { kind: "draw"; start: Point; current: Point };
 
@@ -135,6 +140,7 @@ export function Canvas({
   onSelect,
   onChange,
   onNote,
+  onMeasure,
   onEditNote,
   readOnly,
   images,
@@ -319,6 +325,10 @@ export function Canvas({
           centre: drawn.at,
           from: drawn.rotation,
         });
+      } else if (handle.getAttribute("data-handle") === "resize") {
+        const corners = shapePoints(plan.shapes.find((sh) => sh.id === id)!);
+        const index = Number(handle.getAttribute("data-index"));
+        setDrag({ kind: "resize", id, fixed: corners[(index + 2) % 4] });
       } else
         setDrag({
           kind: "point",
@@ -358,7 +368,7 @@ export function Canvas({
       setDrag({ kind: "box", start: at, current: at, adding: e.shiftKey });
       return;
     }
-    if (readOnly) return pan();
+    if (readOnly && tool !== "measure") return pan();
 
     if (tool === "fixture") {
       if (!typeId) return;
@@ -452,6 +462,9 @@ export function Canvas({
       case "point":
         setPreview(movePoint(plan, drag.id, drag.index, snap(at, e), layout));
         return;
+      case "resize":
+        setPreview(resizeShape(plan, drag.id, drag.fixed, snap(at, e)));
+        return;
       case "box":
         setDrag({ ...drag, current: at });
         return;
@@ -490,6 +503,7 @@ export function Canvas({
         if (preview) onChange(preview, "Rotate");
         break;
       case "point":
+      case "resize":
         if (preview) onChange(preview, "Reshape");
         break;
       case "box": {
@@ -505,6 +519,11 @@ export function Canvas({
         break;
       }
       case "draw": {
+        if (tool === "measure") {
+          if (distance(ended.start, ended.current) > 0)
+            onMeasure?.(ended.start, ended.current);
+          break;
+        }
         const made = drawn(plan, tool, ended.start, ended.current, layerId);
         if (made) {
           onChange(made.plan, made.label);
@@ -533,6 +552,12 @@ export function Canvas({
   const line =
     single &&
     shown.shapes.find((s) => s.id === single && s.kind === "polyline");
+  const sized =
+    single &&
+    shown.shapes.find(
+      (s) =>
+        s.id === single && (s.kind === "rectangle" || s.kind === "ellipse"),
+    );
   const handlePoints =
     (position && positionPath(position, layout)) ||
     (line && line.kind === "polyline" && line.points) ||
@@ -686,6 +711,24 @@ export function Canvas({
                 style={{ cursor: "move" }}
               />
             ))}
+          {!readOnly &&
+            sized &&
+            shapePoints(sized).map((p, index) => (
+              <rect
+                key={index}
+                data-handle="resize"
+                data-for={sized.id}
+                data-index={index}
+                x={p.x - px(5)}
+                y={p.y - px(5)}
+                width={px(10)}
+                height={px(10)}
+                fill="#ffffff"
+                stroke={SELECTED}
+                strokeWidth={px(2)}
+                style={{ cursor: "nwse-resize" }}
+              />
+            ))}
           {drag?.kind === "box" && (
             <rect
               {...rectOf(boxFrom(drag.start, drag.current))}
@@ -763,6 +806,38 @@ function movePoint(
         ? { ...shape, points: replace(shape.points) }
         : shape,
     ),
+  };
+}
+
+/** Resizes a rectangle or ellipse so one corner stays at `fixed` and the opposite one is at `to`. */
+function resizeShape(
+  plan: PlanDocument,
+  id: string,
+  fixed: Point,
+  to: Point,
+): PlanDocument {
+  return {
+    ...plan,
+    shapes: plan.shapes.map((shape) => {
+      if (shape.id !== id) return shape;
+      if (shape.kind !== "rectangle" && shape.kind !== "ellipse") return shape;
+      // The size is measured in the shape's own frame, so a turned shape keeps its turn.
+      const across = rotate(sub(to, fixed), -shape.rotation);
+      const at = { x: (fixed.x + to.x) / 2, y: (fixed.y + to.y) / 2 };
+      return shape.kind === "rectangle"
+        ? {
+            ...shape,
+            at,
+            widthMm: Math.abs(across.x),
+            heightMm: Math.abs(across.y),
+          }
+        : {
+            ...shape,
+            at,
+            radiusXMm: Math.abs(across.x) / 2,
+            radiusYMm: Math.abs(across.y) / 2,
+          };
+    }),
   };
 }
 
