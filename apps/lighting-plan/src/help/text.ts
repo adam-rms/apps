@@ -360,6 +360,7 @@ export const GUIDE: GuideSection[] = [
       "**Fixtures** is a table of every fixture. Type in a cell to change it. Select several rows to change them together: **Set a field** gives them all the same value, such as a colour, and **Fill in sequence** numbers them in order, such as channels 1, 2, 3 along a bar. **Renumber units** numbers the fixtures along each position. **Columns** chooses what's shown and adds columns of your own.",
       "**Reports** makes the lists a show needs from the same information, such as the channel hookup, instrument schedule and colour cut list. Download each as a PDF or CSV. **New custom report** builds one with your own columns, grouping and order.",
       "**Checks** lists numbering and patch problems, such as addresses that overlap or a channel on two fixtures. **Show fixtures** takes you to them.",
+      "**Checks** also warns about the drawing. **Smallest spacing between fixtures** flags fixtures on one position that hang closer together than you allow, such as 450 mm. At 0, only fixtures that overlap at their real size are flagged. **Smallest text** flags text too small to read once printed.",
     ],
   },
   {
