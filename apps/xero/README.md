@@ -2,6 +2,8 @@
 
 Sends each invoice, deposit invoice and credit note to Xero when it's issued, with one line for each VAT rate. Its panel on the invoice's page shows where the invoice went, or why it couldn't go, with a button to send it again.
 
+A credit note waits until its invoice is in Xero: if the invoice never arrived, the credit note isn't sent, and its panel says why. The button sends it anyway. If Xero's total for a record differs from AdamRMS's, the panel says so.
+
 ## What it shows
 
 - **An after hook** (`onIssued`): AdamRMS sends it what `invoices.issue` and `invoices.credit` returned, once each has succeeded.
