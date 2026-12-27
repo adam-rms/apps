@@ -28,10 +28,11 @@ Everything here is public: code, comments, commit messages, pull request descrip
 
 ### Production has real data
 
-Merging to `main` publishes to production. Organisations that added an App see the new version and choose when to upgrade, but what's published can't be taken back.
+Merging to `main` publishes to production, and AdamRMS's own Apps update themselves. Every organisation that installed an App moves to the new version as soon as it's published, with nobody there approving it. What's published can't be taken back.
 
 - **Never break what installed versions rely on.** An App's `key` never changes: it's how organisations' copies find their updates. Keys an App stores (`ctx.storage`, page storage) and files it writes keep their meaning, or the App reads both the old and the new.
-- **An upgrade asks the organisation to approve anything new.** Adding a permission, function, host or hook means every organisation must approve it before they get the new version. Ask only for what the App uses.
+- **A new version brings what it asks for with it.** A permission, function, host or hook you add reaches every organisation that installed the App, with no approval from them. Their audit log records what changed. Ask only for what the App uses.
+- **A new required setting holds an organisation back.** An installation that hasn't filled it in stays on its version until an administrator upgrades it. Give a new setting a sensible meaning when it's empty, and don't make it required.
 - **Never put credentials in an App.** Accounting Apps sign in through their `connection`, and AdamRMS fills `{{connection.token}}` into their requests. Anything else secret is a setting or secret an administrator sets on the installation.
 
 ### Keeping it safe in public
@@ -90,6 +91,7 @@ An App is a manifest and one ES module of handlers, and optionally pages. AdamRM
 CI publishes on every push to `main` (`.github/workflows/ci.yml`, `npm run release`).
 
 - **A version is `major.minor.patch`.** The major and minor are the App's `package.json` version. The patch is the number of commits in this repository, so each commit gets a higher version without anyone typing one. Raise the minor for a new feature, and the major when an upgrade changes how the App behaves for organisations.
+- **A published version never changes.** AdamRMS refuses a version number it already has with different content, and nothing deletes one. So a fix is always a new commit, which gets a new version. `main` can't be force-pushed, so the commit count only goes up. The publish job only runs for the newest commit on `main`, so re-running an old run can't publish an older App over a newer one.
 - **Only changed Apps are published.** AdamRMS compares each App with its newest published version (name, description, manifest, code and page files) and skips it if nothing changed. So version numbers jump: 1.0.37 can follow 1.0.12.
 - **A dependency update republishes Apps with pages,** because their built files change. That's expected.
 - **The publish token** is the `ADAMRMS_PUBLISH_TOKEN` repository secret. `ADAMRMS_URL` (a repository variable) points publishing somewhere other than production.

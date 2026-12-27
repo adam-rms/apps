@@ -11,6 +11,9 @@
 // Versions come from the commit: the major and minor from the App's package.json, and the patch is
 // the number of commits in this repository. AdamRMS skips a version whose content is the same as
 // the App's newest, so an App is only published when it changed, and its patch may jump.
+//
+// A published version never changes. AdamRMS refuses a version it already has with other content
+// (CHANGED), and this fails on that, and on any answer it doesn't know to be fine.
 import { execFileSync } from "node:child_process";
 import {
   appendFileSync,
@@ -107,6 +110,9 @@ if (!token) {
   throw new Error("Set ADAMRMS_PUBLISH_TOKEN to publish.");
 }
 
+// The answers that mean the App is published as it is here, or would be. Anything else fails.
+const FINE = ["NEW", "UPDATE", "UP_TO_DATE", "PUBLISHED"];
+
 const rows = [];
 let failed = false;
 for (const app of apps) {
@@ -126,7 +132,7 @@ for (const app of apps) {
   const state =
     result.data?.state ?? result.error?.code ?? `HTTP ${response.status}`;
   const detail = result.data?.problem ?? result.error?.message ?? "";
-  const bad = !response.ok || state === "INVALID" || state === "CHANGED";
+  const bad = !response.ok || !FINE.includes(state);
   if (bad) failed = true;
   rows.push({
     key: body.key,
