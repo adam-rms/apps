@@ -188,6 +188,7 @@ export function Editor({
     lengthMm: number | string;
   } | null>(null);
   const [paperwork, setPaperwork] = useState(false);
+  const [revealKey, setRevealKey] = useState(0);
   // The details panel starts closed where the frame is narrow.
   const [details, setDetails] = useState(() => window.innerWidth >= 900);
   const [equipment, setEquipment] = useState(false);
@@ -468,12 +469,17 @@ export function Editor({
 
   // --- Backdrops ---
 
-  const wanted = plan.backdrops
-    .map((b) => `${b.file.on}:${b.file.fileUuid}`)
-    .join(",");
+  const logo = plan.page.titleBlock.logoFileUuid;
+  const pictures = [
+    ...plan.backdrops.map((b) => b.file),
+    ...(logo ? [{ on: "project" as const, fileUuid: logo }] : []),
+  ];
+  const wanted = pictures.map((f) => `${f.on}:${f.fileUuid}`).join(",");
+  const latestPictures = useRef(pictures);
+  latestPictures.current = pictures;
   useEffect(() => {
     let stale = false;
-    for (const { file } of latest.current.backdrops) {
+    for (const file of latestPictures.current) {
       if (images[file.fileUuid]) continue;
       adamrms()
         .files.get(file.fileUuid, file.on === "venue" ? { on: "venue" } : {})
@@ -494,6 +500,31 @@ export function Editor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wanted]);
 
+  const addLogo = async (picture: File | null) => {
+    if (!picture) return;
+    try {
+      const address = await dataAddress(picture);
+      const type = picture.type.replace("image/", "").replace("jpeg", "jpg");
+      const fileUuid = await savePicture(
+        picture.name.replace(/\.[^.]+$/, ""),
+        type,
+        address.slice(address.indexOf(",") + 1),
+      );
+      setImages((all) => ({ ...all, [fileUuid]: address }));
+      change({
+        ...plan,
+        page: {
+          ...page,
+          titleBlock: { ...page.titleBlock, logoFileUuid: fileUuid },
+        },
+      });
+    } catch (error) {
+      notifications.show({
+        color: "red",
+        message: `Couldn't add the logo. ${errorMessage(error)}`,
+      });
+    }
+  };
   const addBackdrop = async (picture: File | null) => {
     if (!picture) return;
     try {
@@ -928,6 +959,37 @@ export function Editor({
                     }
                   />
                 </Group>
+                <Group gap="xs">
+                  <FileButton onChange={addLogo} accept="image/png,image/jpeg">
+                    {(props) => (
+                      <Button {...props} variant="default" size="xs">
+                        {page.titleBlock.logoFileUuid
+                          ? "Change logo"
+                          : "Add logo"}
+                      </Button>
+                    )}
+                  </FileButton>
+                  {page.titleBlock.logoFileUuid && (
+                    <Button
+                      variant="default"
+                      size="xs"
+                      onClick={() =>
+                        change({
+                          ...plan,
+                          page: {
+                            ...page,
+                            titleBlock: {
+                              ...page.titleBlock,
+                              logoFileUuid: null,
+                            },
+                          },
+                        })
+                      }
+                    >
+                      Remove logo
+                    </Button>
+                  )}
+                </Group>
                 <Select
                   label="Corner"
                   allowDeselect={false}
@@ -1087,6 +1149,7 @@ export function Editor({
             readOnly={readOnly}
             faults={faults}
             fitKey={fitKey}
+            revealKey={revealKey}
             zoomRef={zoom}
           />
           <CanvasHint
@@ -1159,7 +1222,10 @@ export function Editor({
             plan={plan}
             onChange={change}
             selectedIds={selectedFixtures}
-            onSelect={setSelection}
+            onSelect={(ids) => {
+              setSelection(ids);
+              setRevealKey((n) => n + 1);
+            }}
             readOnly={readOnly}
             layouts={layouts}
             onLayoutsChange={

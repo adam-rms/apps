@@ -40,7 +40,12 @@ export function PrintedSheet({
           images={images}
           print
         />
-        <Sheet plan={plan} layout={layout} symbolPrefix={`${PREFIX}symbol-`} />
+        <Sheet
+          plan={plan}
+          layout={layout}
+          symbolPrefix={`${PREFIX}symbol-`}
+          images={images}
+        />
       </g>
     </svg>
   );
