@@ -26,6 +26,7 @@ import {
   parseFrameSize,
   readLayouts,
 } from "../src/paperwork/reports";
+import { checkSpacing, crowdedFixtureIds } from "../src/paperwork/spacing";
 import { compareText, planColumns, planRows } from "../src/paperwork/rows";
 
 /**
@@ -921,5 +922,84 @@ describe("fixtures with several cells", () => {
       result.ok &&
         result.plan.fixtures[8].otherCells.map((cell) => cell.colour),
     ).toEqual(["L201", "L201", "L201"]);
+  });
+});
+
+describe("spacing", () => {
+  /** Three profiles on LX 1, each 300 mm wide and 600 mm deep, 1 m apart. */
+  function spaced(): PlanDocument {
+    const plan = rig();
+    plan.fixtureTypes[0].symbol.path = "M-150 0H150V600H-150Z";
+    plan.fixtureTypes[0].shortName = "Prof";
+    plan.fixtures = plan.fixtures.slice(0, 3);
+    [-1000, 0, 1000].forEach((x, i) => (plan.fixtures[i].at = { x, y: 0 }));
+    return plan;
+  }
+
+  it("finds nothing wrong when fixtures have room", () => {
+    expect(checkSpacing(spaced())).toEqual([]);
+  });
+
+  it("flags fixtures that overlap at their real size", () => {
+    const plan = spaced();
+    plan.fixtures[1].at = { x: -750, y: 0 };
+    const [issue, ...rest] = checkSpacing(plan);
+    expect(rest).toEqual([]);
+    expect(issue).toMatchObject({
+      kind: "FIXTURES_OVERLAP",
+      onPlan: true,
+      fixtureIds: ["a", "b"],
+    });
+    expect(issue.message).toBe(
+      "On LX 1, unit 3 (Prof) and unit 1 (Prof) overlap at their real size. Their hanging points are 250 mm apart.",
+    );
+    expect([...crowdedFixtureIds(plan)]).toEqual(["a", "b"]);
+    // Touching side by side isn't overlapping.
+    plan.fixtures[1].at = { x: -700, y: 0 };
+    expect(checkSpacing(plan)).toEqual([]);
+  });
+
+  it("allows for the way each fixture is turned", () => {
+    const plan = spaced();
+    // 500 mm apart they clear each other pointing upstage, but not with one turned side on,
+    // when its 600 mm depth lies along the bar.
+    plan.fixtures[1].at = { x: -500, y: 0 };
+    expect(checkSpacing(plan)).toEqual([]);
+    plan.fixtures[1].rotation = 90;
+    expect(checkSpacing(plan).map((issue) => issue.kind)).toEqual([
+      "FIXTURES_OVERLAP",
+    ]);
+  });
+
+  it("flags fixtures closer than the smallest spacing", () => {
+    const plan = spaced();
+    plan.fixtures[1].at = { x: -600, y: 0 };
+    expect(checkSpacing(plan)).toEqual([]);
+    plan.page.minFixtureSpacingMm = 450;
+    const [issue] = checkSpacing(plan);
+    expect(issue.kind).toBe("FIXTURES_TOO_CLOSE");
+    expect(issue.message).toBe(
+      "On LX 1, unit 3 (Prof) and unit 1 (Prof) hang 400 mm apart. The smallest spacing is set to 450 mm.",
+    );
+  });
+
+  it("only compares fixtures on the same position and at the same height", () => {
+    const plan = spaced();
+    plan.fixtures[1].at = plan.fixtures[0].at;
+    plan.fixtures[1].positionId = "lx2";
+    expect(checkSpacing(plan)).toEqual([]);
+    plan.fixtures[1].positionId = "lx1";
+    plan.fixtures[0].z = 3000;
+    plan.fixtures[1].z = 4000;
+    expect(checkSpacing(plan)).toEqual([]);
+    plan.fixtures[1].z = 3000;
+    expect(checkSpacing(plan)).toHaveLength(1);
+  });
+
+  it("judges where fixtures really are, not the schematic layout", () => {
+    const plan = spaced();
+    plan.page.layout = "schematic";
+    plan.fixtures[1].schematic = { at: plan.fixtures[0].at, rotation: 0 };
+    expect(checkSpacing(plan)).toEqual([]);
   });
 });

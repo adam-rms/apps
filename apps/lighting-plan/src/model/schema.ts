@@ -393,6 +393,11 @@ export const pageSchema = z.object({
   marginPaperMm: z.number().min(0).max(200).default(10),
   /** The smallest text that reads on the printed sheet. Checks flag anything written smaller. */
   minTextPaperMm: z.number().min(0.5).max(20).default(1.8),
+  /**
+   * The closest two fixtures on one position may hang, between their hanging points. Checks flag
+   * any closer. 0 flags only fixtures that overlap at their real size.
+   */
+  minFixtureSpacingMm: z.number().min(0).max(5000).default(0),
   /** 50 means 1:50. */
   scale: z.number().min(1).max(1000).default(50),
   /** The layout that's printed. A schematic plan is marked "not to scale". */
