@@ -131,7 +131,7 @@ export const BUTTON_TIPS = {
   },
   pdf: {
     label: "Export PDF",
-    help: "Downloads the plan as it's drawn, at the sheet's paper size and scale. The arrow beside it fits the plan to A4 or A3 for a desk printer, or exports every sheet in one file.",
+    help: "Downloads the plan as it's drawn, at the sheet's paper size and scale. The arrow beside it prints a large sheet across A4 or A3 pages, fits it to one page, or exports every sheet in one file.",
   },
   help: {
     label: "Help",
@@ -272,6 +272,7 @@ export const GUIDE: GuideSection[] = [
       "Some fixtures are several lights in one, such as a batten with four circuits. Each cell has its own channel, address and colour.",
       "Select one and find **Cells** in **Details**. Set how many cells every fixture of that type has. The usual channel, address and colour are its first cell, and a row appears for each of the others.",
       "**Number cells on from the first** fills in the rest, counting up from the first cell's channel and address.",
+      "In **Paperwork**, each cell has its own row in the channel hookup, the schedules, the patch and the colour cut list.",
     ],
   },
   {
@@ -381,7 +382,8 @@ export const GUIDE: GuideSection[] = [
       "The plan saves itself a moment after each change. The toolbar says **Saved** when it's safe.",
       "If someone else changes the same plan while you have it open, it says **Not saved** and your later changes aren't kept. Go back to the list and open the plan again.",
       "**Undo** (`Ctrl` `Z`) steps back through your changes since you opened the plan.",
-      "**Export PDF** downloads the plan at the sheet's paper size and scale, with its title block and key. Layers set to be left off the printed plan aren't included. The arrow beside it exports the plan fitted to A4 or A3, which isn't at scale but suits a desk printer.",
+      "**Export PDF** downloads the plan at the sheet's paper size and scale, with its title block and key. Layers set to be left off the printed plan aren't included.",
+      "**No large printer?** The arrow beside **Export PDF** has two other ways to print. **Export across A4 pages**, or A3, keeps the plan at its true scale and splits it over as many pages as it needs. Each page overlaps the next by 10 mm, has corner marks to trim by, and says its row and column, so they tape together into the full sheet. **Export fitted to A4**, or A3, shrinks the whole plan onto one page, which isn't at scale but is handy to carry.",
     ],
   },
   {
