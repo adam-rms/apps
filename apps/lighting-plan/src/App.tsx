@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   Alert,
+  Anchor,
   Button,
   Center,
   Group,
@@ -15,17 +16,22 @@ import { IconCopy, IconPlus } from "@tabler/icons-react";
 import { adamrms, errorMessage } from "./bridge";
 import { loadPlans, savePlan, type LoadedPlan } from "./data";
 import { newPlan, uid } from "./model";
+import { Editor } from "./canvas/Editor";
 
 /**
  * The record's plans: a project's, or on a location the venue's own, such as its house rig. This
  * is the App's shell. It connects to AdamRMS, lists the plans saved on the record and makes new
- * ones, on a project from one of its venue's. The editor itself opens from here once it's built.
+ * ones, on a project from one of its venue's. A plan opens in the editor (src/canvas).
  */
 export default function App() {
   const [plans, setPlans] = useState<LoadedPlan[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [venuePlans, setVenuePlans] = useState<LoadedPlan[]>([]);
+  /** The id of the plan open in the editor, kept in the page's path so Back closes it. */
+  const [openId, setOpenId] = useState<string | null>(
+    adamrms().context.path.replace(/^\//, "") || null,
+  );
   const { canWriteFiles: canWrite, record, storage } = adamrms().context;
   const onLocation = record.type === "location";
 
@@ -34,6 +40,16 @@ export default function App() {
     if (storage.venueFiles === "read")
       loadPlans("venue").then(setVenuePlans, () => undefined);
   }, []);
+
+  useEffect(
+    () =>
+      adamrms().onPath((path) => setOpenId(path.replace(/^\//, "") || null)),
+    [],
+  );
+  const open = (id: string | null) => {
+    setOpenId(id);
+    void adamrms().navigate(id ? `/${id}` : "/");
+  };
 
   const create = async (from?: LoadedPlan) => {
     setCreating(true);
@@ -64,6 +80,24 @@ export default function App() {
       <Center h={200}>
         <Loader />
       </Center>
+    );
+
+  const opened = plans.find(({ plan }) => plan.id === openId);
+  if (opened)
+    return (
+      <Editor
+        key={opened.plan.id}
+        loaded={opened}
+        readOnly={!canWrite}
+        onClose={(current) => {
+          setPlans((all) =>
+            (all ?? []).map((x) =>
+              x.plan.id === current.plan.id ? current : x,
+            ),
+          );
+          open(null);
+        }}
+      />
     );
 
   return (
@@ -111,7 +145,11 @@ export default function App() {
           <Table.Tbody>
             {plans.map(({ plan }) => (
               <Table.Tr key={plan.id}>
-                <Table.Td>{plan.name}</Table.Td>
+                <Table.Td>
+                  <Anchor component="button" onClick={() => open(plan.id)}>
+                    {plan.name}
+                  </Anchor>
+                </Table.Td>
                 <Table.Td>{plan.fixtures.length}</Table.Td>
                 <Table.Td>1:{plan.page.scale}</Table.Td>
               </Table.Tr>

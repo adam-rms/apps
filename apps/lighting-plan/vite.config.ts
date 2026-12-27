@@ -16,5 +16,10 @@ export default defineConfig({
     modulePreload: false,
     assetsInlineLimit: Number.MAX_SAFE_INTEGER,
     chunkSizeWarningLimit: 2000,
+    rollupOptions: {
+      // jsPDF only loads these to turn HTML or other SVG libraries into a PDF, which the editor
+      // never does, so they're left out of the page's files.
+      external: ["html2canvas", "dompurify", "canvg"],
+    },
   },
 });

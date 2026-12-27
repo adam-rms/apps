@@ -2,7 +2,7 @@
 
 Draws a lighting plan on each project: the bars, the fixtures on them and the venue's set, to scale. It adds a **Lighting plan** tab to each project, and to each location for its venue's own plan, such as its house rig.
 
-It's being built. So far it has the plan document every part of the editor shares, and a page that lists a record's plans and makes new ones, on a project from one of its venue's. The editor itself comes next.
+It's being built. So far it has the plan document every part of the editor shares, a page that lists a record's plans, and the editor's canvas: bars and fixtures drawn to scale or as a schematic, with undo and a PDF of the sheet.
 
 ## What it shows
 
@@ -12,6 +12,16 @@ It's being built. So far it has the plan document every part of the editor share
 - **Read only for viewers:** `context.canWriteFiles` says whether the member may change the project's files.
 
 `src/handlers.js` holds one handler that does nothing, since every App needs code to install. The editor's work all happens in its page.
+
+## The canvas
+
+`src/canvas` draws a plan and edits it. It's React and SVG, with nothing else underneath.
+
+- **One drawing for screen and paper** (`PlanDrawing.tsx`, `Sheet.tsx`): the plan is SVG in real millimetres, and the PDF is made from the same elements with jsPDF and svg2pdf.js (`pdf.tsx`). So the PDF is lines and text at the sheet's true scale, not a picture, and it matches the screen. Only attributes style the drawing, never CSS, because the PDF reads attributes alone.
+- **Two layouts of the same fixtures** (`layout.ts`): to scale, and a schematic with the bars spaced out to read. A fixture on a bar is drawn in the schematic as far along the bar's schematic line as it really is, so its place is stored once.
+- **Edits that never change a plan in place** (`edit.ts`): each returns a new plan, so undo is a list of the plans there have been (`history.ts`), and they share everything that didn't change.
+- **A view that stays quick on a big rig** (`Canvas.tsx`): while the view is panned or zoomed, the SVG already drawn is moved as a picture, and drawn again when the gesture ends. A bar takes its fixtures with it, and a fixture dropped near a bar hangs on it.
+- **Keys:** V select, H move the view, B position, F fixture, L line, R rectangle, E ellipse, T note. Arrows nudge, [ and ] turn, Delete removes, and Ctrl or Cmd with Z, C, X, V, D and A do what they do elsewhere. Alt places freely, off the grid, and Shift keeps a line straight.
 
 ## The plan document
 

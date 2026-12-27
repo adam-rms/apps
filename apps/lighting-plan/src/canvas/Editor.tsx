@@ -1,0 +1,679 @@
+// The editor for one plan: the canvas, its tools, undo, saving and the PDF.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ActionIcon,
+  Box,
+  Button,
+  Divider,
+  Group,
+  Modal,
+  NumberInput,
+  Popover,
+  SegmentedControl,
+  Select,
+  Stack,
+  Text,
+  Textarea,
+  TextInput,
+  Tooltip,
+} from "@mantine/core";
+import { notifications } from "@mantine/notifications";
+import {
+  IconArrowBackUp,
+  IconArrowForwardUp,
+  IconArrowLeft,
+  IconArrowsHorizontal,
+  IconBulb,
+  IconCircle,
+  IconFileTypePdf,
+  IconHandStop,
+  IconLine,
+  IconMaximize,
+  IconPointer,
+  IconRectangle,
+  IconSettings,
+  IconTypography,
+  IconZoomIn,
+  IconZoomOut,
+} from "@tabler/icons-react";
+import { AdamRMSError, adamrms, errorMessage } from "../bridge";
+import { savePlan, type LoadedPlan, type PlanFile } from "../data";
+import { uid, type PlanDocument, type Point } from "../model";
+import { Canvas, type Tool } from "./Canvas";
+import {
+  copyItems,
+  deleteItems,
+  editableIds,
+  moveItems,
+  pasteClip,
+  rotateItems,
+  type Clip,
+} from "./edit";
+import { commit, redo, startHistory, undo, type History } from "./history";
+import { planPdf, download } from "./pdf";
+import { starterType } from "./starter";
+import type { Layout } from "./layout";
+
+const TOOLS: {
+  tool: Tool;
+  label: string;
+  key: string;
+  icon: typeof IconLine;
+}[] = [
+  { tool: "select", label: "Select", key: "V", icon: IconPointer },
+  { tool: "pan", label: "Move the view", key: "H", icon: IconHandStop },
+  {
+    tool: "position",
+    label: "Add position",
+    key: "B",
+    icon: IconArrowsHorizontal,
+  },
+  { tool: "fixture", label: "Add fixture", key: "F", icon: IconBulb },
+  { tool: "line", label: "Draw line", key: "L", icon: IconLine },
+  { tool: "rectangle", label: "Draw rectangle", key: "R", icon: IconRectangle },
+  { tool: "ellipse", label: "Draw ellipse", key: "E", icon: IconCircle },
+  { tool: "note", label: "Add note", key: "T", icon: IconTypography },
+];
+
+/** Sheets by their short and long sides, in millimetres. */
+const PAPER: Record<string, [number, number]> = {
+  A0: [841, 1189],
+  A1: [594, 841],
+  A2: [420, 594],
+  A3: [297, 420],
+  A4: [210, 297],
+};
+
+const typing = (target: EventTarget | null) =>
+  target instanceof HTMLElement &&
+  (target.isContentEditable ||
+    ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
+
+export function Editor({
+  loaded,
+  readOnly,
+  onClose,
+}: {
+  loaded: LoadedPlan;
+  readOnly: boolean;
+  /** Called with the plan as it now is, when the member goes back to the list. */
+  onClose: (current: LoadedPlan) => void;
+}) {
+  const [history, setHistory] = useState<History<PlanDocument>>(() =>
+    startHistory(loaded.plan),
+  );
+  const plan = history.present;
+  const [selection, setSelection] = useState<string[]>([]);
+  const [tool, setTool] = useState<Tool>("select");
+  const [layout, setLayout] = useState<Layout>(loaded.plan.page.layout);
+  const [typeId, setTypeId] = useState<string | null>(
+    loaded.plan.fixtureTypes[0]?.id ?? null,
+  );
+  const [layerId, setLayerId] = useState(
+    loaded.plan.layers[loaded.plan.layers.length - 1].id,
+  );
+  const [gridMm, setGridMm] = useState(100);
+  const [fitKey, setFitKey] = useState(0);
+  const [note, setNote] = useState<{
+    id?: string;
+    at: Point;
+    text: string;
+  } | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [saveState, setSaveState] = useState<
+    "saved" | "saving" | "unsaved" | "stopped"
+  >("saved");
+  const zoom = useRef<((factor: number) => void) | null>(null);
+  const clip = useRef<Clip | null>(null);
+
+  const change = useCallback(
+    (next: PlanDocument) => setHistory((h) => commit(h, next)),
+    [],
+  );
+
+  // --- Saving ---
+
+  const file = useRef<PlanFile>(loaded.file);
+  const saved = useRef<PlanDocument>(loaded.plan);
+  const latest = useRef(plan);
+  latest.current = plan;
+  const saving = useRef(false);
+  const stopped = useRef(false);
+
+  const save = useCallback(async () => {
+    if (saving.current || stopped.current || readOnly) return;
+    saving.current = true;
+    try {
+      // Whatever changed while a save was on its way goes in the next one.
+      while (saved.current !== latest.current) {
+        const writing = latest.current;
+        setSaveState("saving");
+        file.current = await savePlan(writing, file.current);
+        saved.current = writing;
+      }
+      setSaveState("saved");
+      void adamrms().ui.unsaved(false);
+    } catch (error) {
+      stopped.current = true;
+      setSaveState("stopped");
+      notifications.show({
+        color: "red",
+        autoClose: false,
+        message:
+          error instanceof AdamRMSError && error.code === "CONFLICT"
+            ? "Someone else has changed this plan, so your changes can't be saved over theirs. Go back to the list and open it again."
+            : `Couldn't save the plan. ${errorMessage(error)}`,
+      });
+    } finally {
+      saving.current = false;
+    }
+  }, [readOnly]);
+
+  useEffect(() => {
+    if (plan === saved.current || readOnly || stopped.current) return;
+    setSaveState("unsaved");
+    void adamrms().ui.unsaved(true);
+    const timer = setTimeout(save, 1200);
+    return () => clearTimeout(timer);
+  }, [plan, save, readOnly]);
+
+  const close = async () => {
+    await save();
+    onClose({ plan: saved.current, file: file.current });
+  };
+
+  // --- Things the keyboard and the toolbar both do ---
+
+  const editable = useMemo(() => editableIds(plan), [plan]);
+  const chosen = selection.filter((id) => editable.has(id));
+
+  const remove = () => {
+    if (!chosen.length) return;
+    change(deleteItems(plan, chosen));
+    setSelection([]);
+  };
+  const paste = (from: Clip | null, by: Point) => {
+    if (!from) return;
+    const pasted = pasteClip(plan, from, by, layout);
+    change(pasted.plan);
+    setSelection(pasted.ids);
+  };
+  const step = gridMm || 10;
+
+  const pickTool = (next: Tool) => {
+    if (next === "fixture" && !plan.fixtureTypes.length) {
+      // A plan with no fixture types gets a plain lantern to start with.
+      const type = starterType();
+      change({ ...plan, fixtureTypes: [type] });
+      setTypeId(type.id);
+    } else if (
+      next === "fixture" &&
+      !plan.fixtureTypes.some((t) => t.id === typeId)
+    )
+      setTypeId(plan.fixtureTypes[0].id);
+    setTool(next);
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (typing(e.target) || note) return;
+      const command = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+      const done = () => e.preventDefault();
+      if (command && key === "z") {
+        setHistory(e.shiftKey ? redo : undo);
+        return done();
+      }
+      if (command && key === "y") {
+        setHistory(redo);
+        return done();
+      }
+      if (command && key === "a") {
+        setSelection([...editable]);
+        return done();
+      }
+      if (key === "escape") {
+        setSelection([]);
+        setTool("select");
+        return;
+      }
+      if (readOnly) {
+        if (key === "v") setTool("select");
+        if (key === "h") setTool("pan");
+        return;
+      }
+      if (command && key === "c") {
+        clip.current = copyItems(plan, chosen);
+        return done();
+      }
+      if (command && key === "x") {
+        clip.current = copyItems(plan, chosen);
+        remove();
+        return done();
+      }
+      if (command && key === "v") {
+        paste(clip.current, { x: step * 5, y: -step * 5 });
+        return done();
+      }
+      if (command && key === "d") {
+        paste(copyItems(plan, chosen), { x: step * 5, y: -step * 5 });
+        return done();
+      }
+      if (command) return;
+      if (key === "delete" || key === "backspace") {
+        remove();
+        return done();
+      }
+      const arrows: Record<string, Point> = {
+        arrowleft: { x: -1, y: 0 },
+        arrowright: { x: 1, y: 0 },
+        arrowup: { x: 0, y: 1 },
+        arrowdown: { x: 0, y: -1 },
+      };
+      if (arrows[key] && chosen.length) {
+        const by = e.shiftKey ? step * 10 : step;
+        change(
+          moveItems(
+            plan,
+            chosen,
+            { x: arrows[key].x * by, y: arrows[key].y * by },
+            layout,
+            60,
+          ),
+        );
+        return done();
+      }
+      if ((key === "[" || key === "]") && chosen.length) {
+        const by = (e.shiftKey ? 1 : 15) * (key === "[" ? 1 : -1);
+        change(rotateItems(plan, chosen, by, layout));
+        return done();
+      }
+      const picked = TOOLS.find((t) => t.key.toLowerCase() === key);
+      if (picked) pickTool(picked.tool);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  // --- Notes ---
+
+  const saveNote = () => {
+    if (!note) return;
+    const text = note.text.trim();
+    if (note.id)
+      change({
+        ...plan,
+        notes: text
+          ? plan.notes.map((n) => (n.id === note.id ? { ...n, text } : n))
+          : plan.notes.filter((n) => n.id !== note.id),
+      });
+    else if (text) {
+      const id = uid();
+      change({
+        ...plan,
+        notes: [
+          ...plan.notes,
+          {
+            id,
+            layerId,
+            groupId: null,
+            shownIn: "both",
+            at: note.at,
+            text,
+            sizePaperMm: 3,
+            bold: false,
+            italic: false,
+            rotation: 0,
+            align: "left",
+            colour: "#000000",
+          },
+        ],
+      });
+      setSelection([id]);
+    }
+    setNote(null);
+  };
+
+  // --- The sheet ---
+
+  const { page, info } = plan;
+  const landscape = page.widthPaperMm >= page.heightPaperMm;
+  const paper =
+    Object.entries(PAPER).find(
+      ([, [short, long]]) =>
+        short === Math.min(page.widthPaperMm, page.heightPaperMm) &&
+        long === Math.max(page.widthPaperMm, page.heightPaperMm),
+    )?.[0] ?? null;
+  const setPage = (patch: Partial<PlanDocument["page"]>) => {
+    change({ ...plan, page: { ...page, ...patch } });
+    setFitKey((n) => n + 1);
+  };
+  const setPaper = (name: string | null, wide: boolean) => {
+    const [short, long] = name
+      ? PAPER[name]
+      : [
+          Math.min(page.widthPaperMm, page.heightPaperMm),
+          Math.max(page.widthPaperMm, page.heightPaperMm),
+        ];
+    setPage({
+      widthPaperMm: wide ? long : short,
+      heightPaperMm: wide ? short : long,
+    });
+  };
+  const setInfo = (field: keyof PlanDocument["info"], value: string) =>
+    change({ ...plan, info: { ...info, [field]: value } });
+
+  const exportPdf = async () => {
+    setExporting(true);
+    try {
+      download(
+        await planPdf(plan, layout),
+        `${plan.name}.pdf`,
+        "application/pdf",
+      );
+    } catch (error) {
+      notifications.show({
+        color: "red",
+        message: `Couldn't make the PDF. ${errorMessage(error)}`,
+      });
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  return (
+    <Box
+      style={{
+        position: "fixed",
+        inset: 0,
+        display: "flex",
+        flexDirection: "column",
+      }}
+    >
+      <Group
+        gap="xs"
+        p="xs"
+        wrap="nowrap"
+        style={{ overflowX: "auto", flexShrink: 0 }}
+      >
+        <Button
+          variant="subtle"
+          leftSection={<IconArrowLeft size={16} />}
+          onClick={close}
+          style={{ flexShrink: 0 }}
+        >
+          Lighting plans
+        </Button>
+        <Divider orientation="vertical" />
+        <ActionIcon.Group style={{ flexShrink: 0 }}>
+          {TOOLS.filter(
+            ({ tool: t }) => !readOnly || t === "select" || t === "pan",
+          ).map(({ tool: t, label, key, icon: Icon }) => (
+            <Tooltip key={t} label={`${label} (${key})`}>
+              <ActionIcon
+                size="lg"
+                variant={tool === t ? "filled" : "default"}
+                aria-label={label}
+                aria-pressed={tool === t}
+                onClick={() => pickTool(t)}
+              >
+                <Icon size={18} />
+              </ActionIcon>
+            </Tooltip>
+          ))}
+        </ActionIcon.Group>
+        {tool === "fixture" && (
+          <Select
+            aria-label="Fixture type"
+            w={200}
+            style={{ flexShrink: 0 }}
+            allowDeselect={false}
+            data={plan.fixtureTypes.map((type) => ({
+              value: type.id,
+              label: type.name,
+            }))}
+            value={typeId}
+            onChange={setTypeId}
+          />
+        )}
+        {!readOnly && (
+          <Select
+            aria-label="Layer for new things"
+            w={130}
+            style={{ flexShrink: 0 }}
+            allowDeselect={false}
+            data={plan.layers.map((layer) => ({
+              value: layer.id,
+              label: layer.name,
+            }))}
+            value={layerId}
+            onChange={(value) => value && setLayerId(value)}
+          />
+        )}
+        <SegmentedControl
+          style={{ flexShrink: 0 }}
+          value={layout}
+          onChange={(value) => {
+            setLayout(value as Layout);
+            setSelection([]);
+          }}
+          data={[
+            { value: "scaled", label: "To scale" },
+            { value: "schematic", label: "Schematic" },
+          ]}
+        />
+        {!readOnly && (
+          <ActionIcon.Group style={{ flexShrink: 0 }}>
+            <Tooltip label="Undo">
+              <ActionIcon
+                size="lg"
+                variant="default"
+                aria-label="Undo"
+                disabled={!history.past.length}
+                onClick={() => setHistory(undo)}
+              >
+                <IconArrowBackUp size={18} />
+              </ActionIcon>
+            </Tooltip>
+            <Tooltip label="Redo">
+              <ActionIcon
+                size="lg"
+                variant="default"
+                aria-label="Redo"
+                disabled={!history.future.length}
+                onClick={() => setHistory(redo)}
+              >
+                <IconArrowForwardUp size={18} />
+              </ActionIcon>
+            </Tooltip>
+          </ActionIcon.Group>
+        )}
+        <ActionIcon.Group style={{ flexShrink: 0 }}>
+          <Tooltip label="Zoom out">
+            <ActionIcon
+              size="lg"
+              variant="default"
+              aria-label="Zoom out"
+              onClick={() => zoom.current?.(1 / 1.4)}
+            >
+              <IconZoomOut size={18} />
+            </ActionIcon>
+          </Tooltip>
+          <Tooltip label="Zoom in">
+            <ActionIcon
+              size="lg"
+              variant="default"
+              aria-label="Zoom in"
+              onClick={() => zoom.current?.(1.4)}
+            >
+              <IconZoomIn size={18} />
+            </ActionIcon>
+          </Tooltip>
+          <Tooltip label="Fit the sheet">
+            <ActionIcon
+              size="lg"
+              variant="default"
+              aria-label="Fit the sheet"
+              onClick={() => setFitKey((n) => n + 1)}
+            >
+              <IconMaximize size={18} />
+            </ActionIcon>
+          </Tooltip>
+        </ActionIcon.Group>
+        <Box style={{ flex: 1 }} />
+        {!readOnly && (
+          <Text
+            size="sm"
+            c={saveState === "stopped" ? "red" : "dimmed"}
+            style={{ flexShrink: 0 }}
+          >
+            {saveState === "saved"
+              ? "Saved"
+              : saveState === "stopped"
+                ? "Not saved"
+                : "Saving…"}
+          </Text>
+        )}
+        {!readOnly && (
+          <Popover position="bottom-end" withArrow trapFocus>
+            <Popover.Target>
+              <Button
+                variant="default"
+                leftSection={<IconSettings size={16} />}
+                style={{ flexShrink: 0 }}
+              >
+                Sheet
+              </Button>
+            </Popover.Target>
+            <Popover.Dropdown>
+              <Stack gap="xs" w={280}>
+                <Group grow>
+                  <Select
+                    label="Paper"
+                    placeholder="Custom"
+                    data={Object.keys(PAPER)}
+                    value={paper}
+                    allowDeselect={false}
+                    onChange={(name) => setPaper(name, landscape)}
+                  />
+                  <Select
+                    label="Scale"
+                    allowDeselect={false}
+                    data={[10, 20, 25, 50, 75, 100, 200].map((n) => ({
+                      value: String(n),
+                      label: `1:${n}`,
+                    }))}
+                    value={String(page.scale)}
+                    onChange={(value) =>
+                      value && setPage({ scale: Number(value) })
+                    }
+                  />
+                </Group>
+                <SegmentedControl
+                  value={landscape ? "landscape" : "portrait"}
+                  onChange={(value) => setPaper(paper, value === "landscape")}
+                  data={[
+                    { value: "landscape", label: "Landscape" },
+                    { value: "portrait", label: "Portrait" },
+                  ]}
+                />
+                <NumberInput
+                  label="Grid"
+                  description="Things snap to it. Hold Alt to place them freely."
+                  suffix=" mm"
+                  min={0}
+                  step={50}
+                  value={gridMm}
+                  onChange={(value) => setGridMm(Number(value) || 0)}
+                />
+                <Divider label="Title block" labelPosition="left" />
+                <TextInput
+                  label="Show"
+                  value={info.show}
+                  onChange={(e) => setInfo("show", e.currentTarget.value)}
+                />
+                <TextInput
+                  label="Venue"
+                  value={info.venue}
+                  onChange={(e) => setInfo("venue", e.currentTarget.value)}
+                />
+                <TextInput
+                  label="Designer"
+                  value={info.designer}
+                  onChange={(e) => setInfo("designer", e.currentTarget.value)}
+                />
+                <Group grow>
+                  <TextInput
+                    label="Date"
+                    value={info.date}
+                    onChange={(e) => setInfo("date", e.currentTarget.value)}
+                  />
+                  <TextInput
+                    label="Revision"
+                    value={info.revision}
+                    onChange={(e) => setInfo("revision", e.currentTarget.value)}
+                  />
+                </Group>
+              </Stack>
+            </Popover.Dropdown>
+          </Popover>
+        )}
+        <Button
+          variant="default"
+          leftSection={<IconFileTypePdf size={16} />}
+          loading={exporting}
+          onClick={exportPdf}
+          style={{ flexShrink: 0 }}
+        >
+          Export PDF
+        </Button>
+      </Group>
+      <Box style={{ position: "relative", flex: 1, minHeight: 0 }}>
+        <Canvas
+          plan={plan}
+          layout={layout}
+          tool={tool}
+          typeId={typeId}
+          layerId={layerId}
+          gridMm={gridMm}
+          selection={selection}
+          onSelect={setSelection}
+          onChange={change}
+          onNote={(at) => setNote({ at, text: "" })}
+          onEditNote={(id) => {
+            const existing = plan.notes.find((n) => n.id === id);
+            if (existing) setNote({ id, at: existing.at, text: existing.text });
+          }}
+          readOnly={readOnly}
+          fitKey={fitKey}
+          zoomRef={zoom}
+        />
+      </Box>
+      <Modal
+        opened={note !== null}
+        onClose={() => setNote(null)}
+        title={note?.id ? "Edit note" : "New note"}
+      >
+        <Stack>
+          <Textarea
+            aria-label="Note"
+            autosize
+            minRows={2}
+            data-autofocus
+            value={note?.text ?? ""}
+            onChange={(e) => {
+              const text = e.currentTarget.value;
+              setNote((n) => n && { ...n, text });
+            }}
+          />
+          <Group justify="flex-end">
+            <Button variant="default" onClick={() => setNote(null)}>
+              Cancel
+            </Button>
+            <Button onClick={saveNote}>{note?.id ? "Save" : "Add note"}</Button>
+          </Group>
+        </Stack>
+      </Modal>
+    </Box>
+  );
+}

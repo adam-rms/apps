@@ -1,0 +1,899 @@
+// The drawing surface: shows a plan, moves the view round it and edits it with the pointer.
+//
+// The view is a centre in the plan and a zoom. While a pan or zoom gesture is going on, the SVG
+// that's already drawn is only moved and stretched as a picture (a CSS transform), which costs
+// nothing however much is on the plan. It's drawn again, sharp, when the gesture ends.
+//
+// An edit is tried out on a copy of the plan while the pointer is down (`preview`), and handed
+// to `onChange` once, when it's let go, so it's one step to undo.
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { uid, type PlanDocument, type Point } from "../model";
+import {
+  moveItems,
+  nearestPosition,
+  nextPositionName,
+  rotateItems,
+  withGroups,
+  editableIds,
+} from "./edit";
+import {
+  add,
+  angleOf,
+  boxFrom,
+  boxOf,
+  distance,
+  inBox,
+  rotate,
+  snapTo,
+  sub,
+  type Box,
+} from "./geometry";
+import {
+  fixturePlace,
+  planPoints,
+  positionPath,
+  positionsById,
+  shapePoints,
+  sheet,
+  shownIn,
+  type Layout,
+} from "./layout";
+import { PlanDrawing, SELECTED } from "./PlanDrawing";
+import { Sheet } from "./Sheet";
+
+export type Tool =
+  | "select"
+  | "pan"
+  | "position"
+  | "fixture"
+  | "line"
+  | "rectangle"
+  | "ellipse"
+  | "note";
+
+export interface View {
+  /** The point of the plan at the middle of the canvas. */
+  cx: number;
+  cy: number;
+  /** Screen pixels to a millimetre of the plan. */
+  k: number;
+}
+
+export interface CanvasProps {
+  plan: PlanDocument;
+  layout: Layout;
+  tool: Tool;
+  /** The fixture type the fixture tool places. */
+  typeId: string | null;
+  /** The layer new things go on. */
+  layerId: string;
+  /** Millimetres between grid lines, and what things snap to. 0 turns the grid off. */
+  gridMm: number;
+  selection: string[];
+  onSelect: (ids: string[]) => void;
+  /** A finished change, with a few words for what it was. */
+  onChange: (next: PlanDocument, label: string) => void;
+  /** The note tool was used at a point: the editor asks for its text. */
+  onNote: (at: Point) => void;
+  /** A note was opened to change its text. */
+  onEditNote: (id: string) => void;
+  readOnly: boolean;
+  images?: Readonly<Record<string, string>>;
+  /** Changes whenever the view should fit the sheet again. */
+  fitKey: unknown;
+  zoomRef?: React.RefObject<((factor: number) => void) | null>;
+}
+
+const MIN_K = 0.002;
+const MAX_K = 8;
+const PREFIX = "canvas-";
+/** How close, in screen pixels, a fixture has to be dragged to a position to snap onto it. */
+const SNAP_PX = 14;
+/** A fixture within this many millimetres of a position hangs on it. */
+const ON_POSITION_MM = 60;
+
+type Drag =
+  | { kind: "pan"; pointer: number; from: Point; view: View }
+  | { kind: "pinch"; view: View; gap: number; mid: Point }
+  | {
+      kind: "move";
+      ids: string[];
+      start: Point;
+      /** Where the thing that was grabbed is drawn, if it's a fixture: that's what snaps. */
+      fixtureAt: Point | null;
+      moved: boolean;
+      /** The id to drop from the selection if this turns out to be a click, not a drag. */
+      toggle: string | null;
+    }
+  | { kind: "rotate"; id: string; centre: Point; from: number }
+  | { kind: "point"; id: string; index: number }
+  | { kind: "box"; start: Point; current: Point; adding: boolean }
+  | { kind: "draw"; start: Point; current: Point };
+
+export function Canvas({
+  plan,
+  layout,
+  tool,
+  typeId,
+  layerId,
+  gridMm,
+  selection,
+  onSelect,
+  onChange,
+  onNote,
+  onEditNote,
+  readOnly,
+  images,
+  fitKey,
+  zoomRef,
+}: CanvasProps) {
+  const holder = useRef<HTMLDivElement>(null);
+  const svg = useRef<SVGSVGElement>(null);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  const [view, setView] = useState<View>({ cx: 0, cy: 0, k: 0.05 });
+  const [preview, setPreview] = useState<PlanDocument | null>(null);
+  const [drag, setDrag] = useState<Drag | null>(null);
+  /** The view a gesture has reached, shown by moving the drawn SVG until it's drawn again. */
+  const live = useRef<View | null>(null);
+  const settle = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const touches = useRef(new Map<number, Point>());
+
+  const shown = preview ?? plan;
+  const chosen = useMemo(() => new Set(selection), [selection]);
+
+  useEffect(() => {
+    const element = holder.current!;
+    const observer = new ResizeObserver(() =>
+      setSize({ w: element.clientWidth, h: element.clientHeight }),
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  // Fit the sheet, or whatever is drawn beyond it, when a plan opens or its layout changes.
+  useEffect(() => {
+    if (!size.w || !size.h) return;
+    const { centre, widthMm, heightMm } = sheet(plan, layout);
+    const box = boxOf([
+      { x: centre.x - widthMm / 2, y: centre.y - heightMm / 2 },
+      { x: centre.x + widthMm / 2, y: centre.y + heightMm / 2 },
+      ...planPoints(plan, layout),
+    ])!;
+    setView({
+      cx: (box.x0 + box.x1) / 2,
+      cy: (box.y0 + box.y1) / 2,
+      k:
+        Math.min(
+          size.w / (box.x1 - box.x0 || 1),
+          size.h / (box.y1 - box.y0 || 1),
+        ) * 0.94,
+    });
+    // Only when asked to fit, or the canvas first gets a size: not on every edit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fitKey, layout, size.w > 0 && size.h > 0]);
+
+  // --- The view ---
+
+  const showLive = useCallback(
+    (next: View) => {
+      live.current = next;
+      const r = next.k / view.k;
+      const tx = (size.w / 2) * (1 - r) + (view.cx - next.cx) * next.k;
+      const ty = (size.h / 2) * (1 - r) + (next.cy - view.cy) * next.k;
+      svg.current!.style.transform = `translate(${tx}px, ${ty}px) scale(${r})`;
+    },
+    [view, size],
+  );
+  const commitView = useCallback(() => {
+    clearTimeout(settle.current);
+    if (live.current) setView(live.current);
+  }, []);
+  // The stretched picture is let go in the same frame as the sharp one is drawn.
+  useLayoutEffect(() => {
+    live.current = null;
+    if (svg.current) svg.current.style.transform = "";
+  }, [view]);
+
+  const current = () => live.current ?? view;
+  const local = (e: { clientX: number; clientY: number }): Point => {
+    const rect = holder.current!.getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  };
+  const toPlan = (screen: Point, v = current()): Point => ({
+    x: v.cx + (screen.x - size.w / 2) / v.k,
+    y: v.cy - (screen.y - size.h / 2) / v.k,
+  });
+  /** A view at zoom `k` that keeps the same point of the plan under a point of the screen. */
+  const zoomedAbout = (v: View, screen: Point, k: number): View => {
+    const clamped = Math.min(MAX_K, Math.max(MIN_K, k));
+    const under = toPlan(screen, v);
+    return {
+      k: clamped,
+      cx: under.x - (screen.x - size.w / 2) / clamped,
+      cy: under.y + (screen.y - size.h / 2) / clamped,
+    };
+  };
+
+  useEffect(() => {
+    if (!zoomRef) return;
+    zoomRef.current = (factor) =>
+      setView((v) =>
+        zoomedAbout(v, { x: size.w / 2, y: size.h / 2 }, v.k * factor),
+      );
+  });
+
+  // The wheel pans, and zooms with Ctrl or Cmd held, which is also what a pinch on a trackpad
+  // sends. It has to be listened for directly to be allowed to stop the page scrolling.
+  useEffect(() => {
+    const element = holder.current!;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const v = current();
+      const next =
+        e.ctrlKey || e.metaKey
+          ? zoomedAbout(v, local(e), v.k * Math.exp(-e.deltaY * 0.01))
+          : {
+              ...v,
+              cx: v.cx + (e.shiftKey ? e.deltaY : e.deltaX) / v.k,
+              cy: v.cy - (e.shiftKey ? 0 : e.deltaY) / v.k,
+            };
+      showLive(next);
+      clearTimeout(settle.current);
+      settle.current = setTimeout(commitView, 140);
+    };
+    element.addEventListener("wheel", onWheel, { passive: false });
+    return () => element.removeEventListener("wheel", onWheel);
+  });
+
+  // --- Editing ---
+
+  const editable = useMemo(() => editableIds(plan), [plan]);
+  const snap = (p: Point, e: { altKey: boolean }): Point =>
+    e.altKey || !gridMm
+      ? p
+      : { x: snapTo(p.x, gridMm), y: snapTo(p.y, gridMm) };
+  /** With Shift held, a line from `from` keeps to the nearer of across and up. */
+  const straight = (from: Point, to: Point, e: { shiftKey: boolean }): Point =>
+    !e.shiftKey
+      ? to
+      : Math.abs(to.x - from.x) > Math.abs(to.y - from.y)
+        ? { x: to.x, y: from.y }
+        : { x: from.x, y: to.y };
+
+  const idAt = (target: EventTarget | null) =>
+    (target as Element | null)?.closest?.("[data-id]")?.getAttribute("data-id");
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (e.pointerType === "touch") {
+      touches.current.set(e.pointerId, local(e));
+      if (touches.current.size === 2) {
+        // A second finger turns whatever was going on into a pinch.
+        setPreview(null);
+        commitView();
+        const [a, b] = [...touches.current.values()];
+        setDrag({
+          kind: "pinch",
+          view: current(),
+          gap: distance(a, b),
+          mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+        });
+        return;
+      }
+    }
+    holder.current!.setPointerCapture(e.pointerId);
+    const screen = local(e);
+    const at = toPlan(screen);
+    const pan = () =>
+      setDrag({
+        kind: "pan",
+        pointer: e.pointerId,
+        from: screen,
+        view: current(),
+      });
+    if (e.button === 1 || tool === "pan") return pan();
+    if (e.button !== 0) return;
+
+    const handle = (e.target as Element).closest?.("[data-handle]");
+    if (handle && !readOnly) {
+      const id = handle.getAttribute("data-for")!;
+      if (handle.getAttribute("data-handle") === "rotate") {
+        const fixture = plan.fixtures.find((f) => f.id === id)!;
+        const drawn = fixturePlace(fixture, layout, positionsById(plan));
+        setDrag({
+          kind: "rotate",
+          id,
+          centre: drawn.at,
+          from: drawn.rotation,
+        });
+      } else
+        setDrag({
+          kind: "point",
+          id,
+          index: Number(handle.getAttribute("data-index")),
+        });
+      return;
+    }
+
+    if (tool === "select") {
+      const hit = idAt(e.target);
+      if (hit && (editable.has(hit) || readOnly)) {
+        const group = withGroups(plan, [hit]);
+        let ids = selection;
+        let toggle: string | null = null;
+        if (e.shiftKey) {
+          if (chosen.has(hit)) toggle = hit;
+          else ids = [...selection, ...group];
+        } else if (!chosen.has(hit)) ids = group;
+        if (ids !== selection) onSelect(ids);
+        if (readOnly) return;
+        const fixture = plan.fixtures.find((f) => f.id === hit);
+        setDrag({
+          kind: "move",
+          ids,
+          start: at,
+          fixtureAt: fixture
+            ? fixturePlace(fixture, layout, positionsById(plan)).at
+            : null,
+          moved: false,
+          toggle,
+        });
+        return;
+      }
+      // A finger on nothing moves the view. A mouse or pen draws a box to select with.
+      if (e.pointerType === "touch") return pan();
+      setDrag({ kind: "box", start: at, current: at, adding: e.shiftKey });
+      return;
+    }
+    if (readOnly) return pan();
+
+    if (tool === "fixture") {
+      if (!typeId) return;
+      const hung = nearestPosition(plan, at, layout, SNAP_PX / current().k);
+      const point = hung && !e.altKey ? hung.on.point : snap(at, e);
+      const id = uid();
+      // Parsed by the schema's defaults when it's saved; the fields a fixture must have are here.
+      const fixture = {
+        ...blankFixture,
+        id,
+        layerId,
+        typeId,
+        positionId: hung && !e.altKey ? hung.position.id : null,
+        at: point,
+        schematic: null as null | { at: Point; rotation: number },
+      };
+      if (layout === "schematic") {
+        // Placed by hand in the schematic layout: that's its place there, and its real place
+        // starts the same until it's moved in the scaled one.
+        fixture.schematic = { at: point, rotation: 0 };
+      }
+      onChange(
+        { ...plan, fixtures: [...plan.fixtures, fixture] },
+        "Add fixture",
+      );
+      onSelect([id]);
+      return;
+    }
+    if (tool === "note") return onNote(snap(at, e));
+    const start = snap(at, e);
+    setDrag({ kind: "draw", start, current: start });
+  };
+
+  const onPointerMove = (e: React.PointerEvent) => {
+    if (touches.current.has(e.pointerId))
+      touches.current.set(e.pointerId, local(e));
+    if (!drag) return;
+    const screen = local(e);
+    const at = toPlan(screen);
+    switch (drag.kind) {
+      case "pinch": {
+        const [a, b] = [...touches.current.values()];
+        if (!a || !b) return;
+        const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        const zoomed = zoomedAbout(
+          drag.view,
+          drag.mid,
+          (drag.view.k * distance(a, b)) / (drag.gap || 1),
+        );
+        showLive({
+          ...zoomed,
+          cx: zoomed.cx - (mid.x - drag.mid.x) / zoomed.k,
+          cy: zoomed.cy + (mid.y - drag.mid.y) / zoomed.k,
+        });
+        return;
+      }
+      case "pan":
+        if (e.pointerId !== drag.pointer) return;
+        showLive({
+          ...drag.view,
+          cx: drag.view.cx - (screen.x - drag.from.x) / drag.view.k,
+          cy: drag.view.cy + (screen.y - drag.from.y) / drag.view.k,
+        });
+        return;
+      case "move": {
+        let delta = sub(at, drag.start);
+        if (!drag.moved && Math.hypot(delta.x, delta.y) * view.k < 4) return;
+        delta = sub(straight(drag.start, at, e), drag.start);
+        const moving = new Set(drag.ids);
+        const others = new Set(
+          plan.positions.filter((p) => !moving.has(p.id)).map((p) => p.id),
+        );
+        const hung =
+          drag.fixtureAt && !e.altKey
+            ? nearestPosition(
+                plan,
+                add(drag.fixtureAt, delta),
+                layout,
+                SNAP_PX / view.k,
+                others,
+              )
+            : null;
+        if (hung && drag.fixtureAt) delta = sub(hung.on.point, drag.fixtureAt);
+        else delta = snap(delta, e);
+        drag.moved = true;
+        setPreview(moveItems(plan, drag.ids, delta, layout, ON_POSITION_MM));
+        return;
+      }
+      case "rotate": {
+        // A fixture's front is towards +y, a quarter turn on from the angle to the pointer.
+        let rotation = angleOf(drag.centre, at) - 90;
+        if (!e.altKey) rotation = snapTo(rotation, 15);
+        setPreview(rotateItems(plan, [drag.id], rotation - drag.from, layout));
+        return;
+      }
+      case "point":
+        setPreview(movePoint(plan, drag.id, drag.index, snap(at, e), layout));
+        return;
+      case "box":
+        setDrag({ ...drag, current: at });
+        return;
+      case "draw":
+        setDrag({
+          ...drag,
+          current: straight(drag.start, snap(at, e), e),
+        });
+        return;
+    }
+  };
+
+  const onPointerUp = (e: React.PointerEvent) => {
+    touches.current.delete(e.pointerId);
+    const ended = drag;
+    if (!ended) return;
+    if (ended.kind === "pinch" && touches.current.size > 0) {
+      // One finger is still down: carry on as a pan from where the pinch got to.
+      commitView();
+      const [pointer, from] = [...touches.current.entries()][0];
+      setDrag({ kind: "pan", pointer, from, view: current() });
+      return;
+    }
+    setDrag(null);
+    switch (ended.kind) {
+      case "pan":
+      case "pinch":
+        commitView();
+        return;
+      case "move":
+        if (preview) onChange(preview, "Move");
+        else if (ended.toggle)
+          onSelect(selection.filter((id) => id !== ended.toggle));
+        break;
+      case "rotate":
+        if (preview) onChange(preview, "Rotate");
+        break;
+      case "point":
+        if (preview) onChange(preview, "Reshape");
+        break;
+      case "box": {
+        const box = boxFrom(ended.start, ended.current);
+        const small = distance(ended.start, ended.current) * view.k < 4;
+        const found = small ? [] : idsInBox(plan, layout, box, editable);
+        onSelect(
+          withGroups(
+            plan,
+            ended.adding ? [...new Set([...selection, ...found])] : found,
+          ),
+        );
+        break;
+      }
+      case "draw": {
+        const made = drawn(plan, tool, ended.start, ended.current, layerId);
+        if (made) {
+          onChange(made.plan, made.label);
+          onSelect([made.id]);
+        }
+        break;
+      }
+    }
+    setPreview(null);
+  };
+
+  const onDoubleClick = (e: React.MouseEvent) => {
+    const hit = idAt(e.target);
+    if (hit && !readOnly && plan.notes.some((note) => note.id === hit))
+      onEditNote(hit);
+  };
+
+  // --- What's drawn over the plan ---
+
+  const paper = sheet(shown, layout);
+  // Things on screen that stay the same size whatever the zoom.
+  const px = (n: number) => n / view.k;
+  const single = selection.length === 1 ? selection[0] : null;
+  const fixture = single && shown.fixtures.find((f) => f.id === single);
+  const position = single && shown.positions.find((p) => p.id === single);
+  const line =
+    single &&
+    shown.shapes.find((s) => s.id === single && s.kind === "polyline");
+  const handlePoints =
+    (position && positionPath(position, layout)) ||
+    (line && line.kind === "polyline" && line.points) ||
+    [];
+  const fixtureDrawn =
+    fixture && fixturePlace(fixture, layout, positionsById(shown));
+  const drawing = drag?.kind === "draw" ? drag : null;
+  const gridShown = gridMm > 0 && gridMm * view.k >= 6;
+  const span = { w: size.w / view.k, h: size.h / view.k };
+
+  return (
+    <div
+      ref={holder}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
+      onDoubleClick={onDoubleClick}
+      style={{
+        position: "absolute",
+        inset: 0,
+        overflow: "hidden",
+        touchAction: "none",
+        userSelect: "none",
+        background: "#e9ecef",
+        cursor:
+          tool === "pan" || drag?.kind === "pan"
+            ? "grab"
+            : tool === "select"
+              ? "default"
+              : "crosshair",
+      }}
+    >
+      <svg
+        ref={svg}
+        width={size.w}
+        height={size.h}
+        style={{ display: "block", transformOrigin: "0 0" }}
+      >
+        <defs>
+          <pattern
+            id={`${PREFIX}grid`}
+            width={gridMm || 1}
+            height={gridMm || 1}
+            patternUnits="userSpaceOnUse"
+          >
+            <path
+              d={`M${gridMm || 1} 0 H0 V${gridMm || 1}`}
+              fill="none"
+              stroke="#dee2e6"
+              strokeWidth={px(1)}
+            />
+          </pattern>
+        </defs>
+        <g
+          transform={`translate(${size.w / 2} ${size.h / 2}) scale(${view.k} ${-view.k}) translate(${-view.cx} ${-view.cy})`}
+        >
+          <rect
+            x={paper.centre.x - paper.widthMm / 2}
+            y={paper.centre.y - paper.heightMm / 2}
+            width={paper.widthMm}
+            height={paper.heightMm}
+            fill="#ffffff"
+            stroke="#ced4da"
+            strokeWidth={px(1)}
+          />
+          {gridShown && (
+            <rect
+              x={view.cx - span.w}
+              y={view.cy - span.h}
+              width={span.w * 2}
+              height={span.h * 2}
+              fill={`url(#${PREFIX}grid)`}
+              pointerEvents="none"
+            />
+          )}
+          {/* The centre line and the setting line, which everything is measured from. */}
+          <path
+            d={`M0 ${view.cy - span.h} V${view.cy + span.h} M${view.cx - span.w} 0 H${view.cx + span.w}`}
+            fill="none"
+            stroke="#fa5252"
+            strokeOpacity={0.5}
+            strokeWidth={px(1)}
+            strokeDasharray={`${px(12)} ${px(4)} ${px(2)} ${px(4)}`}
+            pointerEvents="none"
+          />
+          <PlanDrawing
+            plan={shown}
+            layout={layout}
+            idPrefix={PREFIX}
+            selection={chosen}
+            images={images}
+            hitMm={px(12)}
+          />
+          <g pointerEvents="none">
+            <Sheet
+              plan={shown}
+              layout={layout}
+              symbolPrefix={`${PREFIX}symbol-`}
+            />
+          </g>
+
+          {!readOnly && fixtureDrawn && fixture && (
+            <g>
+              <line
+                x1={fixtureDrawn.at.x}
+                y1={fixtureDrawn.at.y}
+                {...xy2(
+                  add(
+                    fixtureDrawn.at,
+                    rotate({ x: 0, y: px(46) }, fixtureDrawn.rotation),
+                  ),
+                )}
+                stroke={SELECTED}
+                strokeWidth={px(1)}
+                pointerEvents="none"
+              />
+              <circle
+                data-handle="rotate"
+                data-for={fixture.id}
+                {...cxy(
+                  add(
+                    fixtureDrawn.at,
+                    rotate({ x: 0, y: px(46) }, fixtureDrawn.rotation),
+                  ),
+                )}
+                r={px(7)}
+                fill="#ffffff"
+                stroke={SELECTED}
+                strokeWidth={px(2)}
+                style={{ cursor: "grab" }}
+              />
+            </g>
+          )}
+          {!readOnly &&
+            single &&
+            handlePoints.length > 1 &&
+            handlePoints.map((p, index) => (
+              <rect
+                key={index}
+                data-handle="point"
+                data-for={single}
+                data-index={index}
+                x={p.x - px(5)}
+                y={p.y - px(5)}
+                width={px(10)}
+                height={px(10)}
+                fill="#ffffff"
+                stroke={SELECTED}
+                strokeWidth={px(2)}
+                style={{ cursor: "move" }}
+              />
+            ))}
+          {drag?.kind === "box" && (
+            <rect
+              {...rectOf(boxFrom(drag.start, drag.current))}
+              fill={SELECTED}
+              fillOpacity={0.08}
+              stroke={SELECTED}
+              strokeWidth={px(1)}
+              pointerEvents="none"
+            />
+          )}
+          {drawing &&
+            (tool === "ellipse" ? (
+              <ellipse
+                cx={(drawing.start.x + drawing.current.x) / 2}
+                cy={(drawing.start.y + drawing.current.y) / 2}
+                rx={Math.abs(drawing.current.x - drawing.start.x) / 2}
+                ry={Math.abs(drawing.current.y - drawing.start.y) / 2}
+                fill="none"
+                stroke={SELECTED}
+                strokeWidth={px(2)}
+              />
+            ) : tool === "rectangle" ? (
+              <rect
+                {...rectOf(boxFrom(drawing.start, drawing.current))}
+                fill="none"
+                stroke={SELECTED}
+                strokeWidth={px(2)}
+              />
+            ) : (
+              <line
+                x1={drawing.start.x}
+                y1={drawing.start.y}
+                {...xy2(drawing.current)}
+                stroke={SELECTED}
+                strokeWidth={px(2)}
+              />
+            ))}
+        </g>
+      </svg>
+    </div>
+  );
+}
+
+const xy2 = (p: Point) => ({ x2: p.x, y2: p.y });
+const cxy = (p: Point) => ({ cx: p.x, cy: p.y });
+const rectOf = (box: Box) => ({
+  x: box.x0,
+  y: box.y0,
+  width: box.x1 - box.x0,
+  height: box.y1 - box.y0,
+});
+
+/** A fixture with nothing filled in. The canvas sets where it is and what it is. */
+const blankFixture = {
+  groupId: null,
+  z: null,
+  rotation: 0,
+  focus: null,
+  inUse: true,
+  labelOffsets: {},
+  unit: "",
+  channel: "",
+  dimmer: "",
+  universe: null,
+  address: null,
+  mode: "",
+  circuit: "",
+  colour: "",
+  frost: "",
+  gobo: "",
+  purpose: "",
+  focusNote: "",
+  accessories: [],
+  notes: "",
+  custom: {},
+  assetUuid: null,
+};
+
+const blankStroke = { colour: "#000000", widthPaperMm: 0.25, dashPaperMm: [] };
+
+/** Moves one point of a position's line or of a drawn line. */
+function movePoint(
+  plan: PlanDocument,
+  id: string,
+  index: number,
+  to: Point,
+  layout: Layout,
+): PlanDocument {
+  const replace = (path: Point[]) => path.map((p, i) => (i === index ? to : p));
+  return {
+    ...plan,
+    positions: plan.positions.map((position) => {
+      if (position.id !== id) return position;
+      return layout === "scaled"
+        ? { ...position, path: replace(position.path) }
+        : {
+            ...position,
+            schematic: { path: replace(positionPath(position, layout)) },
+          };
+    }),
+    shapes: plan.shapes.map((shape) =>
+      shape.id === id && shape.kind === "polyline"
+        ? { ...shape, points: replace(shape.points) }
+        : shape,
+    ),
+  };
+}
+
+/** What a drawing tool makes from a drag between two points, or nothing if it didn't move. */
+function drawn(
+  plan: PlanDocument,
+  tool: Tool,
+  a: Point,
+  b: Point,
+  layerId: string,
+): { plan: PlanDocument; id: string; label: string } | null {
+  if (a.x === b.x && a.y === b.y) return null;
+  const id = uid();
+  const common = { id, layerId, groupId: null };
+  if (tool === "position")
+    return {
+      id,
+      label: "Add position",
+      plan: {
+        ...plan,
+        positions: [
+          ...plan.positions,
+          {
+            ...common,
+            name: nextPositionName(plan),
+            kind: "bar",
+            path: [a, b],
+            schematic: null,
+            z: null,
+            widthMm: 48,
+            stroke: blankStroke,
+            nameShown: "start",
+            numberedFrom: "start",
+            safeWorkingLoadKg: null,
+            notes: "",
+          },
+        ],
+      },
+    };
+  const shape = {
+    ...common,
+    shownIn: "both" as const,
+    stroke: blankStroke,
+    fill: null,
+    opacity: 1,
+  };
+  const centre = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  const made =
+    tool === "line"
+      ? {
+          ...shape,
+          kind: "polyline" as const,
+          points: [a, b],
+          closed: false,
+          arrows: "none" as const,
+        }
+      : tool === "rectangle"
+        ? {
+            ...shape,
+            kind: "rectangle" as const,
+            at: centre,
+            widthMm: Math.abs(b.x - a.x),
+            heightMm: Math.abs(b.y - a.y),
+            rotation: 0,
+          }
+        : tool === "ellipse"
+          ? {
+              ...shape,
+              kind: "ellipse" as const,
+              at: centre,
+              radiusXMm: Math.abs(b.x - a.x) / 2,
+              radiusYMm: Math.abs(b.y - a.y) / 2,
+              rotation: 0,
+            }
+          : null;
+  if (!made) return null;
+  return {
+    id,
+    label: "Add shape",
+    plan: { ...plan, shapes: [...plan.shapes, made] },
+  };
+}
+
+/** The ids of everything that lies wholly inside a box. */
+export function idsInBox(
+  plan: PlanDocument,
+  layout: Layout,
+  box: Box,
+  among: Set<string>,
+): string[] {
+  const positions = positionsById(plan);
+  const inside = (pts: Point[]) =>
+    pts.length > 0 && pts.every((p) => inBox(box, p));
+  return [
+    ...plan.positions
+      .filter((p) => inside(positionPath(p, layout)))
+      .map((p) => p.id),
+    ...plan.fixtures
+      .filter((f) => inside([fixturePlace(f, layout, positions).at]))
+      .map((f) => f.id),
+    ...plan.shapes
+      .filter((s) => shownIn(s, layout) && inside(shapePoints(s)))
+      .map((s) => s.id),
+    ...plan.notes
+      .filter((n) => shownIn(n, layout) && inside([n.at]))
+      .map((n) => n.id),
+  ].filter((id) => among.has(id));
+}
