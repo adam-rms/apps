@@ -2,13 +2,14 @@
 
 Draws a lighting plan on each project: the bars, the fixtures on them and the venue's set, to scale. It adds a **Lighting plan** tab to each project, and to each location for its venue's own plan, such as its house rig.
 
-It's being built. So far it has the plan document every part of the editor shares, a page that lists a record's plans, and the editor's canvas: bars and fixtures drawn to scale or as a schematic, with undo and a PDF of the sheet.
+It's being built. So far it has the plan document every part of the editor shares, a page that lists a record's plans and makes new ones, on a project from one of its venue's, or from a `.lxxplot` file with **Import plan**, and the editor's canvas: bars and fixtures drawn to scale or as a schematic, with undo and a PDF of the sheet.
 
 ## What it shows
 
 - **A document that doesn't depend on what draws it** (`src/model`): fixtures and what paperwork needs to know about each, the positions they hang on, fixture types and their symbols, layers, the set, notes, backdrops and page setup. One Zod schema checks a saved plan, fills in what an older plan doesn't have and gives the editor its types.
 - **Files on records** (`src/data.ts`): each plan is a JSON file on the project or location, saved with `ifVersion`, so it never writes over someone else's change. A project's page reads its venue's plans with `files.list({ on: "venue" })`.
 - **Linking to stock:** a fixture type can name the asset type it is, and a fixture the one asset it is, by their UUIDs. The plan still opens if either has gone.
+- **Opening plans drawn elsewhere** (`src/exchange`): `importLxxplot` reads a `.lxxplot` file into a plan document. It brings the page, layers, positions, fixtures and their paperwork, drawn shapes and notes, and hangs each fixture on its nearest position. Symbols are never taken from the file: each fixture type gets one of the editor's own. `src/exchange/lxxplot/FORMAT.md` describes the file.
 - **Read only for viewers:** `context.canWriteFiles` says whether the member may change the project's files.
 
 `src/handlers.js` holds one handler that does nothing, since every App needs code to install. The editor's work all happens in its page.

@@ -79,3 +79,21 @@ export async function savePlan(
   });
   return { fileUuid: saved.uuid, version: saved.version };
 }
+
+/**
+ * Saves a picture, given as base64, as a file on the page's record, and gives the file's UUID
+ * for a backdrop to point to.
+ */
+export async function savePicture(
+  name: string,
+  type: string,
+  base64: string,
+): Promise<string> {
+  const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+  const { file } = await adamrms().files.put({
+    name: `${name}.${type}`,
+    contentType: `image/${type === "jpg" ? "jpeg" : type}`,
+    data: bytes.buffer as ArrayBuffer,
+  });
+  return file.uuid;
+}

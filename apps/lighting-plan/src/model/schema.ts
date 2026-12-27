@@ -203,6 +203,13 @@ export const fixtureSchema = z.object({
    * hookup, but still counted.
    */
   inUse: z.boolean().default(true),
+  /** A CSS colour that fills this fixture's symbol, to colour-code it. Null for the symbol's usual fill. */
+  fill: z.string().max(32).nullable().default(null),
+  /** Fields whose label isn't drawn beside this fixture, though its type shows them. */
+  hiddenLabels: z
+    .array(z.enum(FIXTURE_FIELDS))
+    .max(FIXTURE_FIELDS.length)
+    .default([]),
   /**
    * True for a fixture that's part of the venue's own rig, such as one copied from its house
    * rig: it's already there, so it isn't equipment the project has to bring.
