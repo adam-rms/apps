@@ -594,6 +594,7 @@ describe("readability", () => {
         frame: "none",
         sizePaperMm,
         bold: false,
+        italic: false,
       },
     ];
     for (const position of plan.positions) position.nameShown = "none";
