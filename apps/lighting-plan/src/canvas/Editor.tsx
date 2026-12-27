@@ -16,7 +16,6 @@ import {
   Text,
   Textarea,
   TextInput,
-  Tooltip,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import {
@@ -28,6 +27,7 @@ import {
   IconCircle,
   IconFileTypePdf,
   IconHandStop,
+  IconHelp,
   IconLine,
   IconMaximize,
   IconPackages,
@@ -51,6 +51,14 @@ import {
   type Point,
 } from "../model";
 import { EquipmentPanel } from "../adamrms";
+import {
+  BUTTON_TIPS,
+  CanvasHint,
+  Help,
+  Tip,
+  TOOL_TIPS,
+  useHelp,
+} from "../help";
 import { Paperwork } from "../paperwork/Paperwork";
 import { readLayouts, type ReportLayout } from "../paperwork/reports";
 import {
@@ -180,6 +188,7 @@ export function Editor({
   // The details panel starts closed where the frame is narrow.
   const [details, setDetails] = useState(() => window.innerWidth >= 900);
   const [equipment, setEquipment] = useState(false);
+  const help = useHelp();
   const zoom = useRef<((factor: number) => void) | null>(null);
   const clip = useRef<Clip | null>(null);
 
@@ -623,20 +632,22 @@ export function Editor({
       }}
     >
       <Group gap="xs" p="xs" style={{ flexShrink: 0 }}>
-        <Button
-          variant="subtle"
-          leftSection={<IconArrowLeft size={16} />}
-          onClick={close}
-          style={{ flexShrink: 0 }}
-        >
-          Lighting plans
-        </Button>
+        <Tip {...BUTTON_TIPS.back}>
+          <Button
+            variant="subtle"
+            leftSection={<IconArrowLeft size={16} />}
+            onClick={close}
+            style={{ flexShrink: 0 }}
+          >
+            Lighting plans
+          </Button>
+        </Tip>
         <Divider orientation="vertical" />
         <ActionIcon.Group style={{ flexShrink: 0 }}>
           {TOOLS.filter(
             ({ tool: t }) => !readOnly || t === "select" || t === "pan",
           ).map(({ tool: t, label, key, icon: Icon }) => (
-            <Tooltip key={t} label={`${label} (${key})`}>
+            <Tip key={t} label={label} keys={[key]} help={TOOL_TIPS[t]}>
               <ActionIcon
                 size="lg"
                 variant={tool === t ? "filled" : "default"}
@@ -646,7 +657,7 @@ export function Editor({
               >
                 <Icon size={18} />
               </ActionIcon>
-            </Tooltip>
+            </Tip>
           ))}
         </ActionIcon.Group>
         {!readOnly && (
@@ -655,7 +666,7 @@ export function Editor({
             onChange={addBackdrop}
           >
             {(props) => (
-              <Tooltip label="Add a picture to draw over, such as a ground plan">
+              <Tip {...BUTTON_TIPS.backdrop}>
                 <ActionIcon
                   size="lg"
                   variant="default"
@@ -665,62 +676,62 @@ export function Editor({
                 >
                   <IconPhoto size={18} />
                 </ActionIcon>
-              </Tooltip>
+              </Tip>
             )}
           </FileButton>
         )}
-        {tool === "measure" && (
-          <Text size="sm" style={{ flexShrink: 0 }}>
-            Drag between two points on the picture that you know the distance
-            between.
-          </Text>
-        )}
         {tool === "fixture" && (
-          <Select
-            aria-label="Fixture type"
-            w={260}
-            style={{ flexShrink: 0 }}
-            allowDeselect={false}
-            searchable
-            data={typeChoices}
-            filter={({ search }) => searchTypes(search)}
-            value={typeId}
-            onChange={(value) => {
-              if (value?.startsWith(LIBRARY))
-                chooseFromLibrary(value.slice(LIBRARY.length));
-              else setTypeId(value);
-            }}
-          />
+          <Tip {...BUTTON_TIPS.fixtureType} wrap>
+            <Select
+              aria-label="Fixture type"
+              w={260}
+              style={{ flexShrink: 0 }}
+              allowDeselect={false}
+              searchable
+              data={typeChoices}
+              filter={({ search }) => searchTypes(search)}
+              value={typeId}
+              onChange={(value) => {
+                if (value?.startsWith(LIBRARY))
+                  chooseFromLibrary(value.slice(LIBRARY.length));
+                else setTypeId(value);
+              }}
+            />
+          </Tip>
         )}
         {!readOnly && (
-          <Select
-            aria-label="Layer for new things"
-            w={130}
-            style={{ flexShrink: 0 }}
-            allowDeselect={false}
-            data={plan.layers.map((layer) => ({
-              value: layer.id,
-              label: layer.name,
-            }))}
-            value={layerId}
-            onChange={(value) => value && setLayerId(value)}
-          />
+          <Tip {...BUTTON_TIPS.layer} wrap>
+            <Select
+              aria-label="Layer for new things"
+              w={130}
+              style={{ flexShrink: 0 }}
+              allowDeselect={false}
+              data={plan.layers.map((layer) => ({
+                value: layer.id,
+                label: layer.name,
+              }))}
+              value={layerId}
+              onChange={(value) => value && setLayerId(value)}
+            />
+          </Tip>
         )}
-        <SegmentedControl
-          style={{ flexShrink: 0 }}
-          value={layout}
-          onChange={(value) => {
-            setLayout(value as Layout);
-            setSelection([]);
-          }}
-          data={[
-            { value: "scaled", label: "To scale" },
-            { value: "schematic", label: "Schematic" },
-          ]}
-        />
+        <Tip {...BUTTON_TIPS.layout} wrap>
+          <SegmentedControl
+            style={{ flexShrink: 0 }}
+            value={layout}
+            onChange={(value) => {
+              setLayout(value as Layout);
+              setSelection([]);
+            }}
+            data={[
+              { value: "scaled", label: "To scale" },
+              { value: "schematic", label: "Schematic" },
+            ]}
+          />
+        </Tip>
         {!readOnly && (
           <ActionIcon.Group style={{ flexShrink: 0 }}>
-            <Tooltip label="Undo">
+            <Tip {...BUTTON_TIPS.undo}>
               <ActionIcon
                 size="lg"
                 variant="default"
@@ -730,8 +741,8 @@ export function Editor({
               >
                 <IconArrowBackUp size={18} />
               </ActionIcon>
-            </Tooltip>
-            <Tooltip label="Redo">
+            </Tip>
+            <Tip {...BUTTON_TIPS.redo}>
               <ActionIcon
                 size="lg"
                 variant="default"
@@ -741,11 +752,11 @@ export function Editor({
               >
                 <IconArrowForwardUp size={18} />
               </ActionIcon>
-            </Tooltip>
+            </Tip>
           </ActionIcon.Group>
         )}
         <ActionIcon.Group style={{ flexShrink: 0 }}>
-          <Tooltip label="Zoom out">
+          <Tip {...BUTTON_TIPS.zoomOut}>
             <ActionIcon
               size="lg"
               variant="default"
@@ -754,8 +765,8 @@ export function Editor({
             >
               <IconZoomOut size={18} />
             </ActionIcon>
-          </Tooltip>
-          <Tooltip label="Zoom in">
+          </Tip>
+          <Tip {...BUTTON_TIPS.zoomIn}>
             <ActionIcon
               size="lg"
               variant="default"
@@ -764,8 +775,8 @@ export function Editor({
             >
               <IconZoomIn size={18} />
             </ActionIcon>
-          </Tooltip>
-          <Tooltip label="Fit the sheet">
+          </Tip>
+          <Tip {...BUTTON_TIPS.fit}>
             <ActionIcon
               size="lg"
               variant="default"
@@ -774,32 +785,36 @@ export function Editor({
             >
               <IconMaximize size={18} />
             </ActionIcon>
-          </Tooltip>
+          </Tip>
         </ActionIcon.Group>
         <Box style={{ flex: 1 }} />
         {!readOnly && (
-          <Text
-            size="sm"
-            c={saveState === "stopped" ? "red" : "dimmed"}
-            style={{ flexShrink: 0 }}
-          >
-            {saveState === "saved"
-              ? "Saved"
-              : saveState === "stopped"
-                ? "Not saved"
-                : "Saving…"}
-          </Text>
+          <Tip {...BUTTON_TIPS.saveState}>
+            <Text
+              size="sm"
+              c={saveState === "stopped" ? "red" : "dimmed"}
+              style={{ flexShrink: 0 }}
+            >
+              {saveState === "saved"
+                ? "Saved"
+                : saveState === "stopped"
+                  ? "Not saved"
+                  : "Saving…"}
+            </Text>
+          </Tip>
         )}
         {!readOnly && (
           <Popover position="bottom-end" withArrow trapFocus>
             <Popover.Target>
-              <Button
-                variant="default"
-                leftSection={<IconSettings size={16} />}
-                style={{ flexShrink: 0 }}
-              >
-                Sheet
-              </Button>
+              <Tip {...BUTTON_TIPS.sheet}>
+                <Button
+                  variant="default"
+                  leftSection={<IconSettings size={16} />}
+                  style={{ flexShrink: 0 }}
+                >
+                  Sheet
+                </Button>
+              </Tip>
             </Popover.Target>
             <Popover.Dropdown>
               <Stack gap="xs" w={280}>
@@ -874,41 +889,61 @@ export function Editor({
             </Popover.Dropdown>
           </Popover>
         )}
-        <Button
-          variant={details ? "light" : "default"}
-          leftSection={<IconLayoutSidebarRight size={16} />}
-          aria-pressed={details}
-          onClick={() => setDetails((shown) => !shown)}
-          style={{ flexShrink: 0 }}
-        >
-          Details
-        </Button>
-        <Button
-          variant={paperwork ? "light" : "default"}
-          leftSection={<IconTable size={16} />}
-          aria-pressed={paperwork}
-          onClick={() => setPaperwork((shown) => !shown)}
-          style={{ flexShrink: 0 }}
-        >
-          Paperwork
-        </Button>
-        <Button
-          variant="default"
-          leftSection={<IconPackages size={16} />}
-          onClick={() => setEquipment(true)}
-          style={{ flexShrink: 0 }}
-        >
-          Equipment
-        </Button>
-        <Button
-          variant="default"
-          leftSection={<IconFileTypePdf size={16} />}
-          loading={exporting}
-          onClick={exportPdf}
-          style={{ flexShrink: 0 }}
-        >
-          Export PDF
-        </Button>
+        <Tip {...BUTTON_TIPS.details}>
+          <Button
+            variant={details ? "light" : "default"}
+            leftSection={<IconLayoutSidebarRight size={16} />}
+            aria-pressed={details}
+            onClick={() => setDetails((shown) => !shown)}
+            style={{ flexShrink: 0 }}
+          >
+            Details
+          </Button>
+        </Tip>
+        <Tip {...BUTTON_TIPS.paperwork}>
+          <Button
+            variant={paperwork ? "light" : "default"}
+            leftSection={<IconTable size={16} />}
+            aria-pressed={paperwork}
+            onClick={() => setPaperwork((shown) => !shown)}
+            style={{ flexShrink: 0 }}
+          >
+            Paperwork
+          </Button>
+        </Tip>
+        <Tip {...BUTTON_TIPS.equipment}>
+          <Button
+            variant="default"
+            leftSection={<IconPackages size={16} />}
+            onClick={() => setEquipment(true)}
+            style={{ flexShrink: 0 }}
+          >
+            Equipment
+          </Button>
+        </Tip>
+        <Tip {...BUTTON_TIPS.pdf}>
+          <Button
+            variant="default"
+            leftSection={<IconFileTypePdf size={16} />}
+            loading={exporting}
+            onClick={exportPdf}
+            style={{ flexShrink: 0 }}
+          >
+            Export PDF
+          </Button>
+        </Tip>
+        <Tip {...BUTTON_TIPS.help}>
+          <ActionIcon
+            size="lg"
+            variant={help.opened ? "light" : "default"}
+            aria-label="Help"
+            aria-pressed={help.opened}
+            onClick={help.opened ? help.close : help.open}
+            style={{ flexShrink: 0 }}
+          >
+            <IconHelp size={18} />
+          </ActionIcon>
+        </Tip>
       </Group>
       <Box style={{ display: "flex", flex: 1, minHeight: 0 }}>
         <Box style={{ position: "relative", flex: 1, minWidth: 0 }}>
@@ -937,6 +972,14 @@ export function Editor({
             fitKey={fitKey}
             zoomRef={zoom}
           />
+          <CanvasHint
+            tool={tool}
+            plan={plan}
+            selection={chosen}
+            readOnly={readOnly}
+            shown={help.hints}
+            onHide={() => help.setHints(false)}
+          />
         </Box>
         {details && (
           <Inspector
@@ -959,6 +1002,7 @@ export function Editor({
           />
         )}
       </Box>
+      <Help help={help} tools={TOOLS} />
       <Modal
         opened={!!scaling?.from}
         onClose={() => setScaling(null)}
