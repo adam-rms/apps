@@ -6,7 +6,7 @@
 // changed here is exactly what the editor would have made.
 import { z } from "zod";
 import {
-  FIXTURE_FIELDS,
+  LABEL_FIELDS,
   backdropSchema,
   fixtureSchema,
   fixtureTypeSchema,
@@ -141,6 +141,15 @@ const fixtureSet = z
       .describe(
         "Changes what kind of fixture it is, as add-fixtures names a type",
       ),
+    layer: layerName.describe(
+      "Moves it to this layer, which is made if the plan has none of that name. It keeps its id and everything else",
+    ),
+    position: z
+      .string()
+      .nullable()
+      .describe(
+        "Hangs it on this position, by name or id, without moving it, or null to take it off its position. A fixture on a bar belongs at a point on the bar, so move it there too",
+      ),
     venueOwned: z
       .boolean()
       .describe(
@@ -174,6 +183,12 @@ const positionFields = {
     .nullable()
     .describe(
       "Height above the stage floor. For a boom, the height of its top",
+    ),
+  bottomHeightMm: z
+    .number()
+    .nullable()
+    .describe(
+      "For a boom, ladder or drop bar: the height of its lower end, written with its name, such as (1.2 m to 3 m)",
     ),
   widthMm: z
     .number()
@@ -346,7 +361,7 @@ const STEPS = {
         .boolean()
         .optional()
         .describe(
-          "Whether to number the position's units again afterwards, from the end it numbers from. true if left out",
+          "true numbers every unit on the position again afterwards, from the end it numbers from, which changes the unit numbers of fixtures already there. false leaves every unit alone, and the new fixtures have none. If left out, units are numbered only when the position was empty before, so fixtures already hanging always keep theirs",
         ),
       set: fixtureSet
         .optional()
@@ -426,7 +441,7 @@ const STEPS = {
       layout: z.enum(["scaled", "schematic"]).optional(),
     })
     .describe(
-      "Moves things. A fixture moved onto a bar hangs on it, and one moved off hangs on none. A moved position takes its fixtures with it. In the schematic layout only the drawing changes",
+      "Moves things. A fixture moved onto a bar hangs on it, and one moved off a bar hangs on none. A fixture on a boom or a floor position is drawn beside it, so it stays on it wherever it is moved, unless it lands on a bar: set-fixtures with `position` changes that. A moved position takes its fixtures with it. In the schematic layout only the drawing changes",
     ),
   rotate: z
     .strictObject({
@@ -570,12 +585,12 @@ const STEPS = {
         ),
       labels: z
         .partialRecord(
-          z.enum(FIXTURE_FIELDS),
+          z.enum(LABEL_FIELDS),
           z.enum(["inside", "front", "behind", "left", "right", "none"]),
         )
         .optional()
         .describe(
-          'Where each field is written beside every fixture of the type, such as { "channel": "inside", "colour": "front", "unit": "behind" }. none takes a label off',
+          'Where each field is written beside every fixture of the type, such as { "channel": "inside", "colour": "front", "unit": "behind" }. `height` writes each fixture\'s own height, which suits booms and drop bars, and follows it when the height changes. Fixtures on a boom are drawn in a row, so put it to the left or right of them, where it can\'t run under the next one. none takes a label off',
         ),
       labelSizePaperMm: z
         .number()
@@ -883,6 +898,16 @@ function setOnFixtures(
   if (set.inUse !== undefined) patch(() => ({ inUse: set.inUse }));
   if (set.fill !== undefined) patch(() => ({ fill: set.fill }));
   if (set.heightMm !== undefined) patch(() => ({ z: set.heightMm }));
+  if (set.layer !== undefined) {
+    const layer = layerOf(next, set.layer);
+    next = layer.plan;
+    patch(() => ({ layerId: layer.layerId }));
+  }
+  if (set.position !== undefined) {
+    const positionId =
+      set.position === null ? null : findPosition(next, set.position).id;
+    patch(() => ({ positionId }));
+  }
   if (set.venueOwned !== undefined)
     patch(() => ({ venueOwned: set.venueOwned }));
   if (set.assetUuid !== undefined) patch(() => ({ assetUuid: set.assetUuid }));
@@ -961,6 +986,7 @@ const DO: {
       kind,
       path,
       z: step.heightMm ?? null,
+      zBottom: step.bottomHeightMm ?? null,
       ...(step.widthMm !== undefined && { widthMm: step.widthMm }),
       ...(step.safeWorkingLoadKg !== undefined && {
         safeWorkingLoadKg: step.safeWorkingLoadKg,
@@ -984,7 +1010,8 @@ const DO: {
 
   "update-position"(plan, step) {
     const position = findPosition(plan, step.position);
-    const { from, to, heightMm, layer, name, ...rest } = step.set;
+    const { from, to, heightMm, bottomHeightMm, layer, name, ...rest } =
+      step.set;
     if ((from === undefined) !== (to === undefined))
       throw new ToolError(
         "Give both `from` and `to` to move a position's ends.",
@@ -1005,6 +1032,7 @@ const DO: {
       ...rest,
       ...(name !== undefined && { name }),
       ...(heightMm !== undefined && { z: heightMm }),
+      ...(bottomHeightMm !== undefined && { zBottom: bottomHeightMm }),
       layerId,
       path,
     });
@@ -1167,7 +1195,19 @@ const DO: {
     next = setOnFixtures(next, ids, set);
 
     const said: string[] = [];
-    if (position && step.numberUnits !== false) {
+    // Fixtures already hanging keep their unit numbers unless the step asks: they are often what
+    // the patch or the dimmers are written against.
+    const hungBefore = position
+      ? next.fixtures.filter(
+          (fixture) =>
+            fixture.positionId === position.id && !ids.includes(fixture.id),
+        ).length
+      : 0;
+    if (position && step.numberUnits === undefined && hungBefore > 0)
+      said.push(
+        `units left alone, as ${hungBefore} already hung there: give the new ones a unit with \`set\`, or number the whole position again with \`numberUnits: true\``,
+      );
+    if (position && (step.numberUnits ?? hungBefore === 0)) {
       if (position.path.length > 1) next = renumberUnits(next, [position.id]);
       else {
         // On a boom, unit 1 is the highest.
@@ -1186,7 +1226,7 @@ const DO: {
           ),
         };
       }
-      said.push("units numbered again");
+      said.push(hungBefore > 0 ? "units numbered again" : "units numbered");
     }
     const rows = () => {
       const chosen = new Set(ids);
@@ -1374,11 +1414,33 @@ const DO: {
         );
       delta = { x: step.to.x - at.x, y: step.to.y - at.y };
     }
+    // A fixture let go within 150 mm of a bar hangs on it.
+    const moved = moveItems(plan, ids, delta!, layout, 150);
+    // Fixtures on a boom, or any position at one point, are drawn beside it and never on it. So
+    // one that lands on no other position still hangs where it did: moveItems keeps it there.
+    const onePoint = new Set(
+      plan.positions.filter((p) => p.path.length === 1).map((p) => p.id),
+    );
+    const before = new Map(plan.fixtures.map((f) => [f.id, f.positionId]));
+    let kept = 0;
+    let letGo = 0;
+    for (const fixture of moved.fixtures) {
+      const was = before.get(fixture.id) ?? null;
+      if (!ids.includes(fixture.id) || !was) continue;
+      if (fixture.positionId === was && onePoint.has(was)) kept++;
+      else if (fixture.positionId === null) letGo++;
+    }
     return {
-      // A fixture let go within 150 mm of a bar hangs on it.
-      plan: moveItems(plan, ids, delta!, layout, 150),
+      plan: moved,
       ids: [],
-      say: `Moved ${plural(ids.length, "thing")} by x ${delta!.x}, y ${delta!.y}.`,
+      say:
+        `Moved ${plural(ids.length, "thing")} by x ${delta!.x}, y ${delta!.y}.` +
+        (kept
+          ? ` ${plural(kept, "fixture")} still ${kept === 1 ? "hangs" : "hang"} on ${kept === 1 ? "its" : "their"} boom or floor position.`
+          : "") +
+        (letGo
+          ? ` ${plural(letGo, "fixture")} left ${letGo === 1 ? "its" : "their"} bar and now ${letGo === 1 ? "hangs" : "hang"} on no position.`
+          : ""),
     };
   },
 
@@ -1543,7 +1605,7 @@ const DO: {
         ...type,
         labels: placeLabel(
           type,
-          field as (typeof FIXTURE_FIELDS)[number],
+          field as (typeof LABEL_FIELDS)[number],
           where === "none" ? null : (where as (typeof PLACES)[number]["value"]),
           scale,
         ),

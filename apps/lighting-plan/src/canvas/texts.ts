@@ -117,7 +117,7 @@ export function planTexts(
     for (const fixture of on(plan.fixtures)) {
       const drawn = fixturePlace(fixture, layout, positions);
       for (const slot of types.get(fixture.typeId)?.labels ?? []) {
-        const text = labelText(fixture, slot.field);
+        const text = labelText(fixture, slot.field, plan);
         if (!text || fixture.hiddenLabels.includes(slot.field)) continue;
         const size = slot.sizePaperMm * scale;
         const offset = labelOffset(moved, fixture, slot);

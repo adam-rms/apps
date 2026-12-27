@@ -8,6 +8,10 @@ import { theme } from "./theme";
 import App from "./App";
 import { SharedPlan } from "./share/SharedPlan";
 import { connect } from "./bridge";
+import { loadPlanFont } from "./font";
+
+// The plan's own font, so text is the same on screen as in the PDF.
+void loadPlanFont();
 
 const adamrms = await connect();
 

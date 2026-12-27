@@ -4,7 +4,7 @@
 // few kinds of element the plan's drawing uses (../../canvas/PlanDrawing.tsx and Sheet.tsx) by
 // itself: groups, paths, lines, polygons, rectangles, circles, ellipses, `use` and text. Pictures
 // under a plan (`image`) are left out.
-import { strokeText, strokeTextWidth } from "./font";
+import { textOutlines, textWidth } from "./font";
 import { flattenPath, type Subpath } from "./path";
 
 // --- Reading the SVG ---
@@ -166,6 +166,7 @@ interface Style {
   dashes: number[];
   fontSize: number;
   bold: boolean;
+  italic: boolean;
   anchor: "start" | "middle" | "end";
 }
 
@@ -179,6 +180,7 @@ const INITIAL: Style = {
   dashes: [],
   fontSize: 16,
   bold: false,
+  italic: false,
   anchor: "start",
 };
 
@@ -214,6 +216,10 @@ function styleOf(attributes: Record<string, string>, parent: Style): Style {
       weight === undefined
         ? parent.bold
         : weight === "bold" || Number(weight) >= 600,
+    italic:
+      attributes["font-style"] === undefined
+        ? parent.italic
+        : attributes["font-style"] !== "normal",
     anchor:
       anchor === "start" || anchor === "middle" || anchor === "end"
         ? anchor
@@ -534,23 +540,25 @@ function drawText(
       number(line.attributes.y, number(element.attributes.y, 0)) +
       number(line.attributes.dy, 0);
     const size = own.fontSize;
-    const width = strokeTextWidth(line.text, size);
+    const width = textWidth(line.text, size, own);
     const start =
       own.anchor === "middle"
         ? x - width / 2
         : own.anchor === "end"
           ? x - width
           : x;
-    const weight = size * (own.bold ? 0.15 : 0.09) * scaleOf(matrix);
-    for (const stroke of strokeText(line.text, size))
-      drawing.canvas.stroke(
+    if (!own.fill) continue;
+    // Curves are kept within a quarter of a pixel of their true line.
+    const flat = 0.25 / Math.max(scaleOf(matrix), 1e-9);
+    drawing.canvas.fill(
+      textOutlines(line.text, size, own, flat).map((outline) =>
         apply(
           matrix,
-          stroke.map((value, i) => value + (i % 2 ? y : start)),
+          outline.map((value, i) => value + (i % 2 ? y : start)),
         ),
-        weight,
-      );
-    if (own.fill) drawing.canvas.paint(own.fill, own.opacity * own.fillOpacity);
+      ),
+    );
+    drawing.canvas.paint(own.fill, own.opacity * own.fillOpacity);
   }
 }
 
@@ -652,7 +660,7 @@ function draw(
 }
 
 /** The most pixels a picture has, so it can be drawn in the time a function is given. */
-export const MAX_PIXELS = 2_600_000;
+export const MAX_PIXELS = 4_200_000;
 
 /**
  * Draws an SVG as rows of red, green and blue. The SVG's `viewBox` is fitted to `width` pixels

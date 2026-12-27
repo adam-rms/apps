@@ -5,6 +5,7 @@ import {
   cellsOf,
   spaceCells,
   joined,
+  fieldText,
   labelText as cellLabelText,
   numberCells,
   withCell,
@@ -43,6 +44,7 @@ import {
   textLines,
   textWidth,
 } from "../src/canvas/texts";
+import { positionNameText } from "../src/canvas/units";
 import { movedLabels } from "../src/canvas/labelPlaces";
 
 /** A 10 m bar at y = 2000 with two lights on it, and a free light. */
@@ -583,8 +585,8 @@ describe("cells of a fixture", () => {
       "14",
     ]);
     expect(numbered.otherCells[2]).toMatchObject({ universe: 2, address: 104 });
-    expect(cellLabelText(numbered, "channel")).toBe("11-14");
-    expect(cellLabelText(numbered, "address")).toBe("2/101-104");
+    expect(fieldText(numbered, "channel")).toBe("11-14");
+    expect(fieldText(numbered, "address")).toBe("2/101-104");
   });
 
   it("leaves a cell that would pass the end of the universe without an address", () => {
@@ -612,7 +614,7 @@ describe("cells of a fixture", () => {
       104, 107, 110,
     ]);
     expect(spaced.otherCells[0].channel).toBe("");
-    expect(cellLabelText(spaced, "address")).toBe("2/101");
+    expect(fieldText(spaced, "address")).toBe("2/101");
     // Addresses left over go with the last cell, so the whole fixture is covered.
     expect(cellAddresses(type, "14-channel", 0)).toBe(3);
     expect(cellAddresses(type, "14-channel", 3)).toBe(5);
@@ -626,7 +628,7 @@ describe("cells of a fixture", () => {
     expect(grouped.otherCells.map((cell) => cell.address)).toEqual([
       101, 101, 101,
     ]);
-    expect(cellLabelText(grouped, "address")).toBe("2/101");
+    expect(fieldText(grouped, "address")).toBe("2/101");
     // No mode chosen among several: one address for each cell, as a dimmed batten.
     expect(addressesTaken(type, "")).toEqual({ all: 4, each: 1, stride: 1 });
   });
@@ -637,8 +639,8 @@ describe("cells of a fixture", () => {
       2,
       { colour: "L106" },
     );
-    expect(cellLabelText(changed, "colour")).toBe("L201, L106");
-    expect(cellLabelText(changed, "channel")).toBe("11, 20");
+    expect(fieldText(changed, "colour")).toBe("L201, L106");
+    expect(fieldText(changed, "channel")).toBe("11, 20");
     expect(joined(["", "5", ""])).toBe("5");
   });
 });
@@ -885,5 +887,133 @@ describe("a note's background", () => {
       notes: [{ id: "n", layerId: plan.layers[0].id, at: note.at, text: "x" }],
     };
     expect(planDocumentSchema.parse(saved).notes[0].background).toBeNull();
+  });
+});
+
+describe("heights on a boom", () => {
+  /** A boom with one light beside it, and a bar across the stage. */
+  function boomRig(): PlanDocument {
+    const plan = rig();
+    const layerId = plan.layers[0].id;
+    return planDocumentSchema.parse({
+      ...plan,
+      fixtureTypes: [
+        {
+          id: "type",
+          name: "Profile",
+          symbol: { path: "M0 0" },
+          labels: [{ field: "height", offset: { x: 300, y: 0 } }],
+        },
+      ],
+      positions: [
+        ...plan.positions,
+        {
+          id: "boom",
+          layerId,
+          name: "Boom SL",
+          kind: "boom",
+          path: [{ x: -6000, y: 0 }],
+          z: 3000,
+          zBottom: 1200,
+        },
+      ],
+      fixtures: [
+        ...plan.fixtures,
+        {
+          id: "low",
+          layerId,
+          typeId: "type",
+          positionId: "boom",
+          at: { x: -6300, y: 0 },
+          z: 1500,
+        },
+      ],
+    });
+  }
+
+  it("writes a boom's bottom and top after its name", () => {
+    const [boom] = boomRig().positions.slice(-1);
+    expect(positionNameText(boom, "metric")).toBe("Boom SL (1.2 m to 3 m)");
+    expect(positionNameText({ ...boom, zBottom: null }, "metric")).toBe(
+      "Boom SL (3 m)",
+    );
+    expect(positionNameText({ ...boom, heightShown: false }, "metric")).toBe(
+      "Boom SL",
+    );
+  });
+
+  it("opens a plan saved before booms had a bottom height", () => {
+    const { zBottom: _, ...old } = boomRig().positions.slice(-1)[0];
+    expect(
+      planDocumentSchema.parse({ ...boomRig(), positions: [old] }).positions[0]
+        .zBottom,
+    ).toBeNull();
+  });
+
+  it("labels a fixture with its own height, or its position's", () => {
+    const plan = boomRig();
+    expect(cellLabelText(fixture(plan, "low"), "height", plan)).toBe("1.5 m");
+    const own = { ...fixture(plan, "low"), z: null };
+    expect(cellLabelText(own, "height", plan)).toBe("3 m");
+    // A bar with no height known, and a fixture on nothing, have none to write.
+    expect(cellLabelText(fixture(plan, "a"), "height", plan)).toBe("");
+    expect(cellLabelText(fixture(plan, "free"), "height", plan)).toBe("");
+    expect(
+      cellLabelText(fixture(plan, "low"), "height", {
+        ...plan,
+        page: { ...plan.page, units: "imperial" },
+      }),
+    ).toMatch(/'/);
+  });
+
+  it("draws the height label, and follows the height when it changes", () => {
+    const plan = boomRig();
+    const heights = (p: PlanDocument) =>
+      planTexts(p, "scaled")
+        .filter((text) => text.field === "height")
+        .map((text) => text.text);
+    expect(heights(plan)).toEqual(["1.5 m"]);
+    const raised = {
+      ...plan,
+      fixtures: plan.fixtures.map((f) =>
+        f.id === "low" ? { ...f, z: 2400 } : f,
+      ),
+    };
+    expect(heights(raised)).toEqual(["2.4 m"]);
+  });
+
+  it("keeps a fixture on its boom when it's dragged a short way", () => {
+    const plan = boomRig();
+    const nudged = moveItems(
+      plan,
+      ["low"],
+      { x: -400, y: 200 },
+      "scaled",
+      60,
+      2000,
+    );
+    expect(fixture(nudged, "low").positionId).toBe("boom");
+    // Dragged well away, it comes off. Dropped on a bar, it hangs there.
+    const away = moveItems(
+      plan,
+      ["low"],
+      { x: 0, y: -5000 },
+      "scaled",
+      60,
+      2000,
+    );
+    expect(fixture(away, "low").positionId).toBeNull();
+    const hung = moveItems(
+      plan,
+      ["low"],
+      { x: 3000, y: 2000 },
+      "scaled",
+      60,
+      2000,
+    );
+    expect(fixture(hung, "low").positionId).toBe("bar");
+    // A fixture on a bar still comes off it when dragged clear.
+    const off = moveItems(plan, ["a"], { x: 0, y: -900 }, "scaled", 60, 2000);
+    expect(fixture(off, "a").positionId).toBeNull();
   });
 });

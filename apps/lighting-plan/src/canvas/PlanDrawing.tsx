@@ -7,7 +7,8 @@
 // sheet's scale to get millimetres in the plan.
 //
 // Only attributes style the drawing, never CSS: the PDF is made from the attributes alone.
-import { labelText } from "./cells";
+import { PLAN_FONT_FAMILY } from "../font";
+import { fieldText, heightText, labelText } from "./cells";
 import {
   noteBox,
   positionNames,
@@ -44,7 +45,7 @@ import {
   type Layout,
 } from "./layout";
 
-export const FONT = "Helvetica, Arial, sans-serif";
+export const FONT = PLAN_FONT_FAMILY;
 const GREY = "#adb5bd";
 export const SELECTED = "#228be6";
 
@@ -369,10 +370,13 @@ const FixtureView = memo(function FixtureView({
   rotation,
   symbolId,
   moved,
+  height,
   look,
   grey,
   selected,
 }: {
+  /** Its height as a label writes it: see heightText. */
+  height: string;
   /** Its labels written beside its symbol, where they'd hide it: see labelPlaces.ts. */
   moved: Partial<Record<LabelSlot["field"], Point>> | undefined;
   fixture: Fixture;
@@ -407,7 +411,8 @@ const FixtureView = memo(function FixtureView({
         stroke={colour}
       />
       {type?.labels.map((slot) => {
-        const text = labelText(fixture, slot.field);
+        const text =
+          slot.field === "height" ? height : fieldText(fixture, slot.field);
         if (!text || fixture.hiddenLabels.includes(slot.field)) return null;
         const size = slot.sizePaperMm * look.scale;
         const wide = textWidth(text, size, slot.bold);
@@ -816,6 +821,7 @@ export function PlanDrawing({
               rotation={drawn.rotation}
               symbolId={symbolPrefix + (type ? type.id : "unknown")}
               moved={labelsMoved.get(fixture.id)}
+              height={heightText(fixture, plan)}
               look={look}
               grey={grey}
               selected={selection.has(fixture.id)}

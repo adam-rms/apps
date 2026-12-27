@@ -2,7 +2,13 @@
 // description such as "everything on LX 1 with no colour", so nobody has to copy ids about.
 import { z } from "zod";
 import type { Fixture, FixtureType, PlanDocument, Position } from "../model";
-import { planColumns, planRows, type Row } from "../paperwork/rows";
+import {
+  distanceAlong,
+  planColumns,
+  planRows,
+  type Column,
+  type Row,
+} from "../paperwork/rows";
 
 /**
  * Something wrong with what was asked, said so the caller can put it right: what was wrong,
@@ -53,7 +59,7 @@ const condition = z.strictObject({
   field: z
     .string()
     .describe(
-      "A column: position, unit, type, purpose, channel, dimmer, address, mode, circuit, colour, frost, gobo, accessories, focusNote, notes, inUse, wattage, weight, or custom:<name>",
+      "A column: position, unit, type, purpose, channel, dimmer, address, mode, circuit, colour, frost, gobo, accessories, focusNote, notes, inUse, wattage, weight, layer, heightMm, x, y, alongMm, or custom:<name>",
     ),
   is: z
     .enum(["empty", "set", "equals", "not-equals", "contains"])
@@ -187,7 +193,7 @@ export function selectRows(
     chosen = chosen.filter((row) => row.fixture.layerId === layer.id);
   }
   if (selector.where?.length) {
-    const columns = planColumns(plan);
+    const columns = toolColumns(plan);
     for (const test of selector.where) {
       const column =
         columns.find((column) => column.key === test.field) ??
@@ -274,4 +280,41 @@ export function selectItems(
     return direct([selector]);
   if (Array.isArray(selector)) return direct(selector);
   return selectFixtures(plan, selector, made).map((fixture) => fixture.id);
+}
+
+const number = (value: number | null | undefined) =>
+  value === null || value === undefined ? "" : String(Math.round(value));
+
+/** Columns about where a fixture is, which the paperwork has no need of. */
+export const PLACE_COLUMNS = [
+  { key: "layer", label: "Layer" },
+  { key: "heightMm", label: "Height above the stage, in mm" },
+  { key: "x", label: "From the centre line, in mm" },
+  { key: "y", label: "From the setting line, in mm" },
+  { key: "alongMm", label: "Along its position from the start, in mm" },
+];
+
+/** Every column the functions can show, sort, count and choose fixtures by. */
+export function toolColumns(plan: PlanDocument): Column[] {
+  const layers = new Map(plan.layers.map((layer) => [layer.id, layer.name]));
+  const values: Record<string, (row: Row) => string> = {
+    layer: (row) => layers.get(row.fixture.layerId) ?? "",
+    // A fixture with no height of its own is at its position's.
+    heightMm: (row) => number(row.fixture.z ?? row.position?.z),
+    x: (row) => number(row.fixture.at.x),
+    y: (row) => number(row.fixture.at.y),
+    alongMm: (row) =>
+      row.position && row.position.path.length > 1
+        ? number(distanceAlong(row.position, row.fixture))
+        : "",
+  };
+  return [
+    ...planColumns(plan),
+    ...PLACE_COLUMNS.map(({ key, label }) => ({
+      key,
+      label,
+      value: values[key],
+      editable: false,
+    })),
+  ];
 }

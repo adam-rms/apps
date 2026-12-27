@@ -91,6 +91,11 @@ export const positionSchema = z.object({
     .default(null),
   /** Height above the stage floor, where it's known. For a boom, the height of its top. */
   z: mm.nullable().default(null),
+  /**
+   * For a boom or a ladder, the height of its bottom above the stage floor, where it's known.
+   * Its name then reads "Boom SL (1.2 m to 3 m)".
+   */
+  zBottom: mm.nullable().default(null),
   /** Outside diameter of a bar, or width of a truss, as drawn. */
   widthMm: z.number().min(0).max(5000).default(48),
   stroke: strokeSchema.prefault({}),
@@ -131,9 +136,15 @@ export const FIXTURE_FIELDS = [
   "notes",
 ] as const;
 
+/**
+ * What can be written beside a fixture's symbol: its paperwork fields, and "height", which is
+ * worked out from the fixture's own height, or its position's, and written in the plan's units.
+ */
+export const LABEL_FIELDS = [...FIXTURE_FIELDS, "height"] as const;
+
 /** Where one field is written beside a fixture's symbol. */
 export const labelSlotSchema = z.object({
-  field: z.enum(FIXTURE_FIELDS),
+  field: z.enum(LABEL_FIELDS),
   /**
    * From the symbol's hanging point, in the symbol's own frame: x to its right, y towards its
    * front. The label keeps its place on the symbol as the fixture turns, but reads upright.
@@ -236,8 +247,8 @@ export const fixtureSchema = z.object({
   fill: z.string().max(32).nullable().default(null),
   /** Fields whose label isn't drawn beside this fixture, though its type shows them. */
   hiddenLabels: z
-    .array(z.enum(FIXTURE_FIELDS))
-    .max(FIXTURE_FIELDS.length)
+    .array(z.enum(LABEL_FIELDS))
+    .max(LABEL_FIELDS.length)
     .default([]),
   /**
    * True for a fixture that's part of the venue's own rig, such as one copied from its house
@@ -245,9 +256,7 @@ export const fixtureSchema = z.object({
    */
   venueOwned: z.boolean().default(false),
   /** A label moved by hand on this fixture alone, in place of its type's offset for that field. */
-  labelOffsets: z
-    .partialRecord(z.enum(FIXTURE_FIELDS), pointSchema)
-    .default({}),
+  labelOffsets: z.partialRecord(z.enum(LABEL_FIELDS), pointSchema).default({}),
 
   /**
    * For a fixture whose type has several cells, such as a batten with four circuits: the
@@ -488,6 +497,7 @@ export type Stroke = z.infer<typeof strokeSchema>;
 export type Layer = z.infer<typeof layerSchema>;
 export type Position = z.infer<typeof positionSchema>;
 export type FixtureField = (typeof FIXTURE_FIELDS)[number];
+export type LabelField = (typeof LABEL_FIELDS)[number];
 export type LabelSlot = z.infer<typeof labelSlotSchema>;
 export type FixtureType = z.infer<typeof fixtureTypeSchema>;
 export type Fixture = z.infer<typeof fixtureSchema>;

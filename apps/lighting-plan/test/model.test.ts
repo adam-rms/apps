@@ -40,6 +40,7 @@ function rigged(): PlanDocument {
     nameBold: false,
     nameItalic: true,
     heightShown: false,
+    zBottom: 1200,
     safeWorkingLoadKg: 250,
     groupId: null,
     notes: "",

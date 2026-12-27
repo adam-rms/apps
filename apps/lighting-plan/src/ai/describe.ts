@@ -6,17 +6,20 @@ import { pathLength } from "../canvas/geometry";
 import { placeOf } from "../canvas/labels";
 import { sheet } from "../canvas/layout";
 import { paperName, scaleText } from "../canvas/Sheet";
-import { checkPlan, round, type Issue } from "../paperwork/checks";
+import { checkPlan, type Issue } from "../paperwork/checks";
 import { checkReadability } from "../paperwork/readability";
 import { checkSpacing } from "../paperwork/spacing";
 import {
   addressText,
   distanceAlong,
   footprint,
-  planColumns,
   planRows,
+  rowWattage,
+  rowWeight,
+  tally,
   type Row,
 } from "../paperwork/rows";
+import { PLACE_COLUMNS, toolColumns } from "./select";
 
 const DIRECTIONS = ["upstage", "stage right", "downstage", "stage left"];
 /** A rotation as a word where it's one of the four ways, and as degrees otherwise. */
@@ -106,10 +109,7 @@ export function describePlan(plan: PlanDocument) {
     })),
     positions: plan.positions.map((position) => {
       const on = hung(position.id);
-      const weight = on.reduce(
-        (sum, row) => sum + (row.type?.weightKg ?? 0),
-        0,
-      );
+      const weight = tally(on, rowWeight);
       const first = position.path[0];
       const last = position.path[position.path.length - 1];
       return {
@@ -125,8 +125,14 @@ export function describePlan(plan: PlanDocument) {
               ...(position.path.length > 2 && { path: position.path }),
             }),
         heightMm: position.z,
+        ...(position.zBottom !== null && {
+          bottomHeightMm: position.zBottom,
+        }),
         fixtures: on.length,
-        fixturesWeightKg: round(weight),
+        // The weight of the fixtures that have one. It's the least the position carries when
+        // `fixturesWithNoWeight` is above 0: those are left out, never counted as weighing nothing.
+        fixturesWeightKg: weight.known,
+        fixturesWithNoWeight: weight.unknown,
         safeWorkingLoadKg: position.safeWorkingLoadKg,
         unitsNumberedFrom: position.numberedFrom,
       };
@@ -154,10 +160,12 @@ export function describePlan(plan: PlanDocument) {
       pictures: plan.backdrops.length,
     },
     totals: {
-      wattage: rows.reduce((sum, row) => sum + (row.type?.wattage ?? 0), 0),
-      weightKg: round(
-        rows.reduce((sum, row) => sum + (row.type?.weightKg ?? 0), 0),
-      ),
+      // Each is the sum of the fixtures that have a figure, so the least the whole can be when
+      // the count beside it is above 0.
+      wattage: tally(rows, rowWattage).known,
+      fixturesWithNoWattage: tally(rows, rowWattage).unknown,
+      weightKg: tally(rows, rowWeight).known,
+      fixturesWithNoWeight: tally(rows, rowWeight).unknown,
     },
     checks: {
       problems: issues.filter((issue) => issue.level === "problem").length,
@@ -183,7 +191,8 @@ export function describeFixtures(
   rows: Row[],
   fields: string[] = DEFAULT_FIELDS,
 ) {
-  const columns = planColumns(plan);
+  const columns = toolColumns(plan);
+  const layers = new Map(plan.layers.map((layer) => [layer.id, layer.name]));
   const wanted = fields.map((key) => {
     const column = columns.find((column) => column.key === key);
     return { key, column };
@@ -196,7 +205,7 @@ export function describeFixtures(
       if (key === "address")
         out.address =
           (type?.cells ?? 1) > 1
-            ? labelText(fixture, "address")
+            ? labelText(fixture, "address", plan)
             : addressText(fixture);
       else if (
         (key === "channel" ||
@@ -205,14 +214,19 @@ export function describeFixtures(
           key === "colour") &&
         (type?.cells ?? 1) > 1
       )
-        out[key] = labelText(fixture, key);
-      else if (column) out[key] = column.value(row);
+        out[key] = labelText(fixture, key, plan);
+      // Where it is comes as numbers, below, whether asked for or not.
+      else if (column && !PLACE_COLUMNS.some((place) => place.key === key))
+        out[key] = column.value(row);
     }
+    out.layer = layers.get(fixture.layerId) ?? "";
     out.x = fixture.at.x;
     out.y = fixture.at.y;
     if (position && position.path.length > 1)
       out.alongMm = Math.round(distanceAlong(position, fixture));
-    if (fixture.z !== null) out.heightMm = fixture.z;
+    // Its own height, or its position's if it has none.
+    const height = fixture.z ?? position?.z ?? null;
+    if (height !== null) out.heightMm = height;
     out.facing = facingText(fixture.rotation);
     if (fixture.focus) out.focusAt = fixture.focus;
     if (!fixture.inUse) out.spare = true;

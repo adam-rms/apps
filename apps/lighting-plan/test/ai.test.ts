@@ -131,12 +131,104 @@ describe("reading", () => {
   });
 });
 
+/** A part of the saved plan, typed loosely: `read` answers in more than one shape. */
+const readPart = async (input: unknown, files: Parameters<typeof fn.read>[1]) =>
+  (await fn.read(input, files)) as {
+    part: string;
+    total?: number;
+    offset?: number;
+    items?: unknown[];
+    more?: string;
+    document?: unknown;
+  };
+
+describe("plans too big for one answer", () => {
+  test("fixtures come with their layer and height, and by the page", async () => {
+    const { files, ref } = await example();
+    const listed = await fn.fixtures(
+      {
+        ...ref,
+        fields: ["channel", "heightMm", "layer"],
+        sortBy: ["heightMm"],
+        limit: 5,
+      },
+      files,
+    );
+    expect(listed.fixtures).toHaveLength(5);
+    expect(listed.more).toMatch(/8 more.*offset: 5/);
+    // The lowest is the lower of the two on the boom, and the next the higher.
+    expect(listed.fixtures!.slice(0, 2)).toEqual([
+      expect.objectContaining({ heightMm: 1200, layer: "Rig" }),
+      expect.objectContaining({ heightMm: 2400, layer: "Rig" }),
+    ]);
+    // A fixture with no height of its own is at its bar's.
+    expect(listed.fixtures![2]).toMatchObject({ heightMm: 5000 });
+    const rest = await fn.fixtures({ ...ref, offset: 5 }, files);
+    expect(rest.fixtures).toHaveLength(8);
+    expect(rest.more).toBeUndefined();
+    const counted = await fn.fixtures({ ...ref, countBy: "layer" }, files);
+    expect(counted.counts).toEqual([{ layer: "Rig", count: 13 }]);
+  });
+
+  test("the saved plan is read a part at a time", async () => {
+    const { files, ref, plan } = await example();
+    const first = await readPart(
+      { ...ref, part: "fixtures", limit: 10 },
+      files,
+    );
+    expect(first).toMatchObject({ part: "fixtures", total: 13, offset: 0 });
+    expect(first.more).toMatch(/offset: 10/);
+    const second = await readPart(
+      { ...ref, part: "fixtures", offset: 10 },
+      files,
+    );
+    expect([...first.items!, ...second.items!]).toEqual(plan().fixtures);
+    const rest = await readPart({ ...ref, part: "rest" }, files);
+    expect(rest.document).toMatchObject({ info: { show: "Studio show" } });
+    expect(rest.document).not.toHaveProperty("fixtures");
+  });
+
+  test("a big plan says how to read it, and its parts fit", async () => {
+    const { files, ref } = await example();
+    await fn.edit(
+      {
+        ...ref,
+        steps: [
+          { do: "add-position", name: "Grid", y: 9000, length: 300000 },
+          {
+            do: "add-fixtures",
+            type: "generic-par-64",
+            position: "Grid",
+            count: 400,
+            set: { notes: "x".repeat(400) },
+          },
+        ],
+      },
+      files,
+    );
+    await expect(
+      fn.read({ ...ref, include: ["document"] }, files),
+    ).rejects.toThrow(/part.*fixtures \(413\)/s);
+    const page = await readPart({ ...ref, part: "fixtures" }, files);
+    expect(page.items!.length).toBeLessThan(413);
+    expect(JSON.stringify(page).length).toBeLessThan(190_000);
+    expect(page.more).toMatch(/more: ask again with `offset/);
+    await expect(
+      fn.fixtures({ ...ref, fields: ["notes"] }, files),
+    ).rejects.toThrow(/limit/);
+  });
+});
+
 describe("the picture", () => {
   test("draws the sheet as a PNG", async () => {
     const { files, ref } = await example();
     const drawn = await fn.picture({ ...ref, widthPx: 600 }, files);
     expect(drawn.picture.mimeType).toBe("image/png");
     expect(atob(drawn.picture.data).slice(1, 4)).toBe("PNG");
+    // The full width asked for, with nothing said about it being smaller.
+    const wide = await fn.picture({ ...ref, widthPx: 2400 }, files);
+    expect(wide.widthPx).toBe(2400);
+    expect(wide.smaller).toBeUndefined();
     expect(drawn.widthPx).toBe(600);
     // A3 landscape.
     expect(drawn.heightPx).toBe(Math.round((600 * 297) / 420));
@@ -183,6 +275,193 @@ describe("editing", () => {
     expect(reds.map((f) => f.at.x)).toEqual(
       [-3500, -1167, 1167, 3500].map((x) => expect.closeTo(x, 0)),
     );
+  });
+
+  test("adding fixtures leaves the units already on the position alone", async () => {
+    const { files, ref, plan } = await example();
+    const bar = plan().positions.find((p) => p.name === "LX 1")!;
+    const before = plan().fixtures.filter((f) => f.positionId === bar.id);
+    expect(before.length).toBeGreaterThan(1);
+    // Units that aren't a plain count, such as dimmer numbers.
+    await fn.edit(
+      {
+        ...ref,
+        steps: before.map((fixture, index) => ({
+          do: "set-fixtures",
+          fixtures: { ids: [fixture.id] },
+          set: { unit: `D${40 - index}` },
+        })),
+      },
+      files,
+    );
+    const units = () =>
+      Object.fromEntries(
+        plan()
+          .fixtures.filter((f) => f.positionId === bar.id)
+          .map((f) => [f.id, f.unit]),
+      );
+    const kept = units();
+
+    const add = {
+      do: "add-fixtures",
+      type: "generic-par-64",
+      position: "LX 1",
+    };
+    const added = await fn.edit(
+      { ...ref, steps: [{ ...add, along: [100] }] },
+      files,
+    );
+    const [id] = added.steps[0].ids!;
+    expect(units()).toEqual({ ...kept, [id]: "" });
+    expect(added.steps[0].did).toMatch(/units left alone/);
+
+    const quiet = await fn.edit(
+      { ...ref, steps: [{ ...add, along: [200], numberUnits: false }] },
+      files,
+    );
+    expect(units()).toEqual({
+      ...kept,
+      [id]: "",
+      [quiet.steps[0].ids![0]]: "",
+    });
+    expect(quiet.steps[0].did).not.toMatch(/units/);
+
+    // Only when asked are the units already there counted again.
+    await fn.edit(
+      { ...ref, steps: [{ ...add, along: [300], numberUnits: true }] },
+      files,
+    );
+    expect(Object.values(units()).sort()).toEqual(
+      Object.keys(units())
+        .map((_, index) => String(index + 1))
+        .sort(),
+    );
+
+    // An empty position is numbered, as nothing there can change.
+    await fn.edit(
+      {
+        ...ref,
+        steps: [
+          { do: "add-position", name: "LX 9", y: 9000, length: 6000 },
+          { ...add, position: "LX 9", count: 3 },
+        ],
+      },
+      files,
+    );
+    const lx9 = plan().positions.find((p) => p.name === "LX 9")!;
+    expect(
+      plan()
+        .fixtures.filter((f) => f.positionId === lx9.id)
+        .map((f) => f.unit),
+    ).toEqual(["1", "2", "3"]);
+  });
+
+  test("a fixture changes layer and keeps its id", async () => {
+    const { files, ref, plan } = await example();
+    const before = plan().fixtures.filter((f) => f.colour === "L119");
+    await fn.edit(
+      {
+        ...ref,
+        steps: [
+          {
+            do: "set-fixtures",
+            fixtures: {
+              where: [{ field: "colour", is: "equals", value: "L119" }],
+            },
+            set: { layer: "House rig" },
+          },
+        ],
+      },
+      files,
+    );
+    const house = plan().layers.find((layer) => layer.name === "House rig")!;
+    const after = plan().fixtures.filter((f) => f.layerId === house.id);
+    expect(after.map((f) => f.id)).toEqual(before.map((f) => f.id));
+    const found = await fn.fixtures(
+      { ...ref, fixtures: { layer: "House rig" } },
+      files,
+    );
+    expect(found.matched).toBe(4);
+  });
+
+  test("a boom has a bottom height, and its fixtures a height label", async () => {
+    const { files, ref, plan } = await example();
+    await fn.edit(
+      {
+        ...ref,
+        steps: [
+          {
+            do: "update-position",
+            position: "Boom SL",
+            set: { bottomHeightMm: 1000 },
+          },
+          {
+            do: "set-type",
+            type: "etc-source-four-36",
+            labels: { height: "right" },
+          },
+        ],
+      },
+      files,
+    );
+    const boom = plan().positions.find((p) => p.name === "Boom SL")!;
+    expect(boom.zBottom).toBe(1000);
+    const type = plan().fixtureTypes.find((t) =>
+      t.labels.some((label) => label.field === "height"),
+    );
+    expect(type?.name).toMatch(/36/);
+    const read = (await fn.read(ref, files)) as unknown as {
+      positions: { name: string }[];
+    };
+    expect(read.positions.find((p) => p.name === "Boom SL")).toMatchObject({
+      heightMm: 3000,
+      bottomHeightMm: 1000,
+    });
+  });
+
+  test("a fixture moved beside its boom still hangs on it", async () => {
+    const { files, ref, plan } = await example();
+    const boom = plan().positions.find((p) => p.name === "Boom SL")!;
+    const on = () => plan().fixtures.filter((f) => f.positionId === boom.id);
+    const [one] = on();
+    const moved = await fn.edit(
+      {
+        ...ref,
+        steps: [{ do: "move", items: [one.id], by: { x: 900, y: 300 } }],
+      },
+      files,
+    );
+    expect(on()).toHaveLength(2);
+    expect(on()[0].at).toEqual({ x: one.at.x + 900, y: one.at.y + 300 });
+    expect(moved.steps[0].did).toMatch(/still hangs on its boom/);
+
+    // Taking it off is said outright, and so is hanging it again.
+    const set = (position: string | null) =>
+      fn.edit(
+        {
+          ...ref,
+          steps: [
+            { do: "set-fixtures", fixtures: [one.id], set: { position } },
+          ],
+        },
+        files,
+      );
+    await set(null);
+    expect(on()).toHaveLength(1);
+    await set("Boom SL");
+    expect(on()).toHaveLength(2);
+
+    // A fixture moved off a bar hangs on none, and the step says so.
+    const par = plan().fixtures.find((f) => f.colour === "L119")!;
+    const off = await fn.edit(
+      {
+        ...ref,
+        steps: [{ do: "move", items: [par.id], by: { x: 0, y: -1000 } }],
+      },
+      files,
+    );
+    expect(off.steps[0].did).toMatch(/left its bar/);
+    expect(plan().fixtures.find((f) => f.id === par.id)!.positionId).toBeNull();
   });
 
   test("changes nothing when one step can't be done, and says which", async () => {

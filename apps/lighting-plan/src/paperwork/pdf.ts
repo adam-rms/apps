@@ -1,8 +1,9 @@
 // A report as a PDF, ready to print: the same table as on screen, with the plan's details at the
-// top of every page. It uses the PDF library the plan's own PDF is made with, and its built-in
-// Helvetica, since a page can't fetch a font. Helvetica has Western European letters only.
+// top of every page. It uses the PDF library the plan's own PDF is made with, and the plan's own
+// font, which is put in the file.
 import { jsPDF } from "jspdf";
 import { autoTable, type CellInput, type RowInput } from "jspdf-autotable";
+import { PLAN_FONT, usePlanFont } from "../font";
 import type { PlanDocument } from "../model";
 import type { Report } from "./reports";
 
@@ -31,6 +32,7 @@ export function reportToPdf(
     format: [short, long],
     orientation: options.landscape ? "landscape" : "portrait",
   });
+  usePlanFont(doc);
   const width = doc.internal.pageSize.getWidth();
   const height = doc.internal.pageSize.getHeight();
   const { info } = plan;
@@ -73,7 +75,7 @@ export function reportToPdf(
     },
     theme: "grid",
     styles: {
-      font: "helvetica",
+      font: PLAN_FONT,
       fontSize: 8,
       cellPadding: 1.2,
       textColor: 0,
@@ -92,9 +94,9 @@ export function reportToPdf(
   for (let page = 1; page <= pages; page++) {
     doc.setPage(page);
     doc.setTextColor(0);
-    doc.setFont("helvetica", "bold").setFontSize(14);
+    doc.setFont(PLAN_FONT, "bold").setFontSize(14);
     doc.text(report.title, MARGIN, MARGIN + 5);
-    doc.setFont("helvetica", "normal").setFontSize(9);
+    doc.setFont(PLAN_FONT, "normal").setFontSize(9);
     doc.text(
       [info.show || plan.name, info.venue].filter(Boolean).join(", "),
       MARGIN,

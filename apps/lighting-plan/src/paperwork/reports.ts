@@ -8,7 +8,11 @@ import {
   footprint,
   planColumns,
   planRows,
+  rowWattage,
+  rowWeight,
   sortRows,
+  tally,
+  tallyText,
   universeOf,
   type Column,
   type ColumnKey,
@@ -69,12 +73,8 @@ function pick(plan: PlanDocument, keys: ColumnKey[]): Column[] {
 const labels = (plan: PlanDocument, keys: ColumnKey[]) =>
   pick(plan, keys).map((column) => column.label);
 
-const sum = (rows: Row[], of: (row: Row) => number) =>
-  rows.reduce((total, row) => total + of(row), 0);
-const watts = (rows: Row[]) =>
-  round(sum(rows, (row) => (row.type?.wattage ?? 0) * row.share));
-const kilos = (rows: Row[]) =>
-  round(sum(rows, (row) => (row.type?.weightKg ?? 0) * row.share));
+const watts = (rows: Row[]) => tallyText(tally(rows, rowWattage));
+const kilos = (rows: Row[]) => tallyText(tally(rows, rowWeight));
 
 function grouped<T>(items: T[], key: (item: T) => string): [string, T[]][] {
   const groups = new Map<string, T[]>();
@@ -232,8 +232,8 @@ function equipmentList(plan: PlanDocument): Report {
       String(ofType.length - spare),
       String(spare),
       String(ofType.length),
-      String(watts(ofType)),
-      String(kilos(ofType)),
+      watts(ofType),
+      kilos(ofType),
     ];
   });
   const spare = rows.filter((row) => !row.fixture.inUse).length;
@@ -257,8 +257,8 @@ function equipmentList(plan: PlanDocument): Report {
       String(rows.length - spare),
       String(spare),
       String(rows.length),
-      String(watts(rows)),
-      String(kilos(rows)),
+      watts(rows),
+      kilos(rows),
     ],
   };
 }
@@ -272,7 +272,7 @@ function circuitSchedule(plan: PlanDocument): Report {
   );
   const load = (label: string, on: Row[]) =>
     keys.map((key, index) =>
-      index === 0 ? label : key === "wattage" ? String(watts(on)) : "",
+      index === 0 ? label : key === "wattage" ? watts(on) : "",
     );
   return {
     key: "circuit-schedule",
@@ -445,15 +445,25 @@ function positionSummary(plan: PlanDocument): Report {
     on: Row[],
     load: number | null,
     height: number | null,
-  ) => [
-    name,
-    height === null ? "" : String(round(height / 1000)),
-    String(on.length),
-    String(kilos(on)),
-    load === null ? "" : String(load),
-    load !== null && kilos(on) > load ? "Over" : "",
-    String(watts(on)),
-  ];
+  ) => {
+    const weight = tally(on, rowWeight);
+    return [
+      name,
+      height === null ? "" : String(round(height / 1000)),
+      String(on.length),
+      tallyText(weight),
+      load === null ? "" : String(load),
+      // The known weight alone can be over. Under it, a fixture with no weight leaves it unknown.
+      load === null
+        ? ""
+        : weight.known > load
+          ? "Over"
+          : weight.unknown
+            ? "Not known"
+            : "",
+      watts(on),
+    ];
+  };
   const table = plan.positions.map((position) =>
     line(
       position.name,
@@ -482,10 +492,10 @@ function positionSummary(plan: PlanDocument): Report {
       "Total",
       "",
       String(rows.length),
-      String(kilos(rows)),
+      kilos(rows),
       "",
       "",
-      String(watts(rows)),
+      watts(rows),
     ],
   };
 }
@@ -628,7 +638,7 @@ export function buildCustomReport(
   const totals = (of: Row[]) =>
     columns.map((column, index) =>
       column.total
-        ? String(round(sum(of, column.total)))
+        ? tallyText(tally(of, column.total))
         : index === 0
           ? fixtureCount(of)
           : "",
