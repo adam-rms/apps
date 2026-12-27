@@ -21,6 +21,12 @@ function rigged(): PlanDocument {
       { x: -5000, y: 2000 },
       { x: 5000, y: 2000 },
     ],
+    schematic: {
+      path: [
+        { x: -5000, y: 1000 },
+        { x: 5000, y: 1000 },
+      ],
+    },
     z: 6500,
     widthMm: 48,
     stroke: { colour: "#000000", widthPaperMm: 0.25, dashPaperMm: [] },
@@ -62,6 +68,7 @@ function rigged(): PlanDocument {
     at: { x: -1500, y: 2000 },
     z: null,
     rotation: 180,
+    schematic: { at: { x: -1500, y: 1000 }, rotation: 180 },
     focus: { x: -1000, y: -500 },
     unit: "1",
     channel: "101",
@@ -93,6 +100,7 @@ function rigged(): PlanDocument {
     ],
     closed: false,
     arrows: "none",
+    shownIn: "both",
     stroke: { colour: "#000000", widthPaperMm: 0.5, dashPaperMm: [] },
     fill: null,
     opacity: 1,
@@ -106,6 +114,7 @@ function rigged(): PlanDocument {
     sizePaperMm: 3,
     bold: false,
     italic: true,
+    shownIn: "schematic",
     groupId: null,
     rotation: 0,
     align: "centre",
@@ -120,6 +129,7 @@ function rigged(): PlanDocument {
     heightMm: 15_000,
     rotation: 0,
     opacity: 0.5,
+    shownIn: "scaled",
     groupId: null,
   });
   return plan;
@@ -168,6 +178,7 @@ describe("the plan document", () => {
       inUse: true,
       rotation: 0,
       positionId: null,
+      schematic: null,
       assetUuid: null,
       accessories: [],
     });

@@ -11,29 +11,36 @@ import {
   Title,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { IconPlus } from "@tabler/icons-react";
+import { IconCopy, IconPlus } from "@tabler/icons-react";
 import { adamrms, errorMessage } from "./bridge";
 import { loadPlans, savePlan, type LoadedPlan } from "./data";
-import { newPlan } from "./model";
+import { newPlan, uid } from "./model";
 
 /**
- * The project's plans. This is the App's shell: it connects to AdamRMS, lists the plans saved on
- * the project and makes new ones. The editor itself opens from here once it's built.
+ * The record's plans: a project's, or on a location the venue's own, such as its house rig. This
+ * is the App's shell. It connects to AdamRMS, lists the plans saved on the record and makes new
+ * ones, on a project from one of its venue's. The editor itself opens from here once it's built.
  */
 export default function App() {
   const [plans, setPlans] = useState<LoadedPlan[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
-  const canWrite = adamrms().context.canWriteFiles;
+  const [venuePlans, setVenuePlans] = useState<LoadedPlan[]>([]);
+  const { canWriteFiles: canWrite, record, storage } = adamrms().context;
+  const onLocation = record.type === "location";
 
   useEffect(() => {
     loadPlans().then(setPlans, (e) => setError(errorMessage(e)));
+    if (storage.venueFiles === "read")
+      loadPlans("venue").then(setVenuePlans, () => undefined);
   }, []);
 
-  const create = async () => {
+  const create = async (from?: LoadedPlan) => {
     setCreating(true);
     try {
-      const plan = newPlan(`Lighting plan ${(plans?.length ?? 0) + 1}`);
+      const plan = from
+        ? { ...from.plan, id: uid() }
+        : newPlan(`Lighting plan ${(plans?.length ?? 0) + 1}`);
       const file = await savePlan(plan, null);
       setPlans((current) => [...(current ?? []), { plan, file }]);
     } catch (e) {
@@ -48,7 +55,7 @@ export default function App() {
 
   if (error)
     return (
-      <Alert color="red" title="Couldn't load this project's plans" m="md">
+      <Alert color="red" title="Couldn't load the lighting plans" m="md">
         {error}
       </Alert>
     );
@@ -64,18 +71,33 @@ export default function App() {
       <Group justify="space-between">
         <Title order={3}>Lighting plans</Title>
         {canWrite && (
-          <Button
-            leftSection={<IconPlus size={16} />}
-            loading={creating}
-            onClick={create}
-          >
-            New plan
-          </Button>
+          <Group>
+            {venuePlans.map((venuePlan) => (
+              <Button
+                key={venuePlan.plan.id}
+                variant="default"
+                leftSection={<IconCopy size={16} />}
+                disabled={creating}
+                onClick={() => create(venuePlan)}
+              >
+                Start from {venuePlan.plan.name}
+              </Button>
+            ))}
+            <Button
+              leftSection={<IconPlus size={16} />}
+              loading={creating}
+              onClick={() => create()}
+            >
+              New plan
+            </Button>
+          </Group>
         )}
       </Group>
       {plans.length === 0 ? (
         <Text c="dimmed">
-          No lighting plans yet. A plan is saved with the project's files.
+          {onLocation
+            ? "No lighting plans yet. A plan saved here, such as the venue's house rig, can start the plan for any project at this location."
+            : "No lighting plans yet. A plan is saved with the project's files."}
         </Text>
       ) : (
         <Table>

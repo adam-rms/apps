@@ -1,8 +1,8 @@
-// Where the editor keeps plans in AdamRMS, through the page bridge: each plan is a JSON file on
-// the project (src/model), so it sits with the project's other files and goes wherever the
-// project goes.
+// Where the editor keeps plans in AdamRMS, through the page bridge: each plan is a JSON file
+// (src/model) on the record the page is on. A project holds the plans for a show. A location
+// holds its venue's plans, such as its house rig, which a project's plan can start from.
 import { readPlan, writePlan, type PlanDocument } from "./model";
-import { adamrms, type PageFile } from "./bridge";
+import { adamrms, AdamRMSError, type PageFile } from "./bridge";
 
 const encode = (value: unknown) =>
   new TextEncoder().encode(JSON.stringify(value)).buffer as ArrayBuffer;
@@ -22,31 +22,49 @@ export interface LoadedPlan {
   file: PlanFile;
 }
 
-/** The plans this App has saved on the project, oldest first. Files that aren't plans are left out. */
-export async function loadPlans(): Promise<LoadedPlan[]> {
-  const { files } = await adamrms().files.list({ mine: true });
+/**
+ * The plans saved on the page's record, oldest first, or with `on: "venue"` those on a project's
+ * venue. Files that aren't plans are left out.
+ */
+export async function loadPlans(on?: "venue"): Promise<LoadedPlan[]> {
+  let files: PageFile[];
+  try {
+    ({ files } = await adamrms().files.list(on ? { on } : { mine: true }));
+  } catch (error) {
+    // No venue, or the member can't see it.
+    if (
+      on &&
+      error instanceof AdamRMSError &&
+      (error.code === "NOT_FOUND" || error.code === "PERMISSION_DENIED")
+    )
+      return [];
+    throw error;
+  }
   const loaded = await Promise.all(
-    files.filter(isJson).map(async (file) => {
-      const { data } = await adamrms().files.get(file.uuid);
-      let result;
-      try {
-        result = readPlan(decode(data));
-      } catch {
-        return null;
-      }
-      return result.ok
-        ? {
-            plan: result.plan,
-            file: { fileUuid: file.uuid, version: file.version },
-          }
-        : null;
-    }),
+    // On a venue, only files an App added: people's own JSON files aren't plans.
+    files
+      .filter((file) => isJson(file) && file.appInstallationUUID)
+      .map(async (file) => {
+        const { data } = await adamrms().files.get(file.uuid, on ? { on } : {});
+        let result;
+        try {
+          result = readPlan(decode(data));
+        } catch {
+          return null;
+        }
+        return result.ok
+          ? {
+              plan: result.plan,
+              file: { fileUuid: file.uuid, version: file.version },
+            }
+          : null;
+      }),
   );
   return loaded.filter((x): x is LoadedPlan => x !== null);
 }
 
 /**
- * Saves a plan as a file on the project. A plan already saved is replaced only if nobody has
+ * Saves a plan as a file on the page's record. A plan already saved is replaced only if nobody has
  * changed it since `file.version`; otherwise this throws an AdamRMSError with code CONFLICT.
  */
 export async function savePlan(

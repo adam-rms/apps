@@ -11,6 +11,10 @@
 //   runs upstage and z is the height above the stage floor. Drawn with upstage at the top, that
 //   is x to the right and y up the page.
 // - Angles are degrees anticlockwise seen from above. A fixture at 0 points upstage.
+// - A plan has two layouts of the same positions and fixtures: "scaled", where everything is where
+//   it really is, and "schematic", where bars are spaced out to read clearly. `path` and `at` are
+//   the scaled places. A position or fixture moved in the schematic layout keeps that place in
+//   `schematic`; until then it's drawn there where it really is.
 // - Every id is unique in its document. Things refer to each other by id, never by position in
 //   a list. The order of a list is the order it's drawn in, first at the back.
 import { z } from "zod";
@@ -51,6 +55,11 @@ export const layerSchema = z.object({
   greyed: z.boolean().default(false),
 });
 
+/** The layouts a plan has. */
+const LAYOUTS = ["scaled", "schematic"] as const;
+/** Which layouts something that isn't a position or fixture is drawn in. */
+const shownIn = z.enum(["both", ...LAYOUTS]).default("both");
+
 /** Things grouped together share a `groupId`, and are selected and moved as one. */
 const groupId = id.nullable().default(null);
 
@@ -72,6 +81,11 @@ export const positionSchema = z.object({
    * more. A boom or a floor position has one.
    */
   path: z.array(pointSchema).min(1).max(200),
+  /** Its line in the schematic layout, if it's been moved there. */
+  schematic: z
+    .object({ path: z.array(pointSchema).min(1).max(200) })
+    .nullable()
+    .default(null),
   /** Height above the stage floor, where it's known. For a boom, the height of its top. */
   z: mm.nullable().default(null),
   /** Outside diameter of a bar, or width of a truss, as drawn. */
@@ -171,6 +185,11 @@ export const fixtureSchema = z.object({
   /** Height above the stage floor, if it isn't its position's. */
   z: mm.nullable().default(null),
   rotation: degrees,
+  /** Its place in the schematic layout, if it's been moved there. */
+  schematic: z
+    .object({ at: pointSchema, rotation: degrees })
+    .nullable()
+    .default(null),
   /** Where it's focused, for a beam or focus line. */
   focus: pointSchema.nullable().default(null),
 
@@ -218,6 +237,7 @@ const drawn = {
   id,
   layerId: id,
   groupId,
+  shownIn,
   stroke: strokeSchema.prefault({}),
   /** A CSS colour, or null for no fill. */
   fill: z.string().max(32).nullable().default(null),
@@ -268,6 +288,7 @@ export const noteSchema = z.object({
   id,
   layerId: id,
   groupId,
+  shownIn,
   at: pointSchema,
   text: z.string().max(2000),
   sizePaperMm: z.number().min(0.5).max(200).default(3),
@@ -286,6 +307,7 @@ export const backdropSchema = z.object({
   id,
   layerId: id,
   groupId,
+  shownIn,
   file: z.object({
     on: z.enum(["project", "venue"]),
     fileUuid: z.string().max(64),
@@ -308,8 +330,8 @@ export const pageSchema = z.object({
   marginPaperMm: z.number().min(0).max(200).default(10),
   /** 50 means 1:50. */
   scale: z.number().min(1).max(1000).default(50),
-  /** Marks the plan "not to scale", for a schematic plan with its bars spaced to read clearly. */
-  toScale: z.boolean().default(true),
+  /** The layout that's printed. A schematic plan is marked "not to scale". */
+  layout: z.enum(LAYOUTS).default("scaled"),
   /** The point of the plan at the centre of the sheet. */
   centre: pointSchema.prefault({ x: 0, y: 0 }),
   /** Whether lengths are shown in metres or in feet and inches. They're stored in millimetres either way. */
