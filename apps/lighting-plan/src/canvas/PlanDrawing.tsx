@@ -7,6 +7,7 @@
 // sheet's scale to get millimetres in the plan.
 //
 // Only attributes style the drawing, never CSS: the PDF is made from the attributes alone.
+import { labelText } from "./cells";
 import { memo, useMemo, type ReactNode } from "react";
 import type {
   Backdrop,
@@ -306,16 +307,7 @@ const PositionView = memo(function PositionView({
 
 // --- Fixtures ---
 
-/** What a label shows for a fixture. */
-export function labelText(fixture: Fixture, field: LabelSlot["field"]): string {
-  if (field === "address") {
-    if (fixture.address === null) return "";
-    return fixture.universe === null
-      ? String(fixture.address)
-      : `${fixture.universe}/${fixture.address}`;
-  }
-  return fixture[field];
-}
+export { labelText };
 
 function LabelFrame({
   frame,

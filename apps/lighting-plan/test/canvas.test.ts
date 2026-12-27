@@ -1,3 +1,10 @@
+import {
+  cellsOf,
+  joined,
+  labelText as cellLabelText,
+  numberCells,
+  withCell,
+} from "../src/canvas/cells";
 import { describe, expect, it } from "vitest";
 import { newPlan, planDocumentSchema, type PlanDocument } from "../src/model";
 import {
@@ -528,5 +535,57 @@ describe("dimensions", () => {
       from: { x: 1, y: 2 },
       to: { x: 3, y: 4 },
     });
+  });
+});
+
+describe("cells of a fixture", () => {
+  const batten = (over: Record<string, unknown> = {}) =>
+    ({
+      channel: "11",
+      dimmer: "",
+      circuit: "",
+      universe: 2,
+      address: 101,
+      colour: "L201",
+      otherCells: [],
+      ...over,
+    }) as unknown as Parameters<typeof cellsOf>[0];
+
+  it("gives a fixture its type's cells, the first from its own fields", () => {
+    const cells = cellsOf(batten(), 3);
+    expect(cells).toHaveLength(3);
+    expect(cells[0]).toMatchObject({ channel: "11", address: 101 });
+    expect(cells[2]).toMatchObject({ channel: "", address: null });
+  });
+
+  it("numbers later cells on from the first", () => {
+    const numbered = numberCells(batten(), 4);
+    expect(numbered.otherCells.map((cell) => cell.channel)).toEqual([
+      "12",
+      "13",
+      "14",
+    ]);
+    expect(numbered.otherCells[2]).toMatchObject({ universe: 2, address: 104 });
+    expect(cellLabelText(numbered, "channel")).toBe("11-14");
+    expect(cellLabelText(numbered, "address")).toBe("2/101-104");
+  });
+
+  it("stops numbering addresses at the end of the universe", () => {
+    const numbered = numberCells(batten({ address: 511 }), 3);
+    expect(numbered.otherCells.map((cell) => cell.address)).toEqual([
+      512,
+      null,
+    ]);
+  });
+
+  it("lists what isn't a run once each", () => {
+    const changed = withCell(
+      withCell(batten(), 1, { colour: "L201", channel: "20" }),
+      2,
+      { colour: "L106" },
+    );
+    expect(cellLabelText(changed, "colour")).toBe("L201, L106");
+    expect(cellLabelText(changed, "channel")).toBe("11, 20");
+    expect(joined(["", "5", ""])).toBe("5");
   });
 });
