@@ -8,6 +8,7 @@ import type { Plan, Platform, Project, Rail, Side, Stair } from "../types";
 import type { Analysis, EdgeUnit } from "../lib/analysis";
 import {
   bbox,
+  fitView,
   footprint,
   polysOverlap,
   railEnds,
@@ -16,6 +17,7 @@ import {
   snap,
   stairRect,
   type Pt,
+  type ViewT,
 } from "../lib/geometry";
 import { remaining } from "../lib/bom";
 import { uid } from "../lib/util";
@@ -25,11 +27,6 @@ import { log } from "../log";
 
 export const DRAG_MIME = "application/x-tour-stage-item";
 
-interface ViewT {
-  s: number;
-  tx: number;
-  ty: number;
-}
 type Drag =
   | {
       kind: "move";
@@ -245,24 +242,22 @@ export function PlanView({
   const selection = useStore((s) => s.selection);
   const venue = project.venues.find((v) => v.id === plan.venueId);
   const fitted = useRef("");
+  /** The view `fit` last set: still the one shown until someone moves or zooms. */
+  const fittedView = useRef<ViewT | null>(null);
 
   const fit = () => {
     if (!width || !height) return;
-    const b = contentBox(plan, venue);
-    const pad = 80;
-    const s = Math.min(
-      (width - pad * 2) / Math.max(100, b.x1 - b.x0),
-      (height - pad * 2) / Math.max(100, b.y1 - b.y0),
-    );
-    setView({
-      s,
-      tx: (width - (b.x1 - b.x0) * s) / 2 - b.x0 * s,
-      ty: (height - (b.y1 - b.y0) * s) / 2 - b.y0 * s,
-    });
+    const next = fitView(contentBox(plan, venue), width, height);
+    fittedView.current = next;
+    setView(next);
   };
   useLayoutEffect(() => {
     const k = `${plan.id}|${venue?.id}|${venue?.cmPerPx}`;
-    if (width && height && fitted.current !== k) {
+    if (
+      width &&
+      height &&
+      (fitted.current !== k || view === fittedView.current)
+    ) {
       fitted.current = k;
       fit();
     }
