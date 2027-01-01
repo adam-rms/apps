@@ -7,7 +7,8 @@
 //
 // Needs ADAMRMS_PUBLISH_TOKEN. ADAMRMS_URL defaults to production, https://adam-rms.com.
 // Run `npm run build` first: Apps with pages send their built files. An App's `logo` file
-// (app.json) is sent as its manifest's `logo`, a `data:` URL.
+// (app.json) is sent as its manifest's `logo`, a `data:` URL. The manifest's `screenshots` name files
+// in the App's folder, which are sent with its page files.
 //
 // Versions come from the commit: the major and minor from the App's package.json, and the patch is
 // the number of commits in this repository. AdamRMS skips a version whose content is the same as
@@ -108,6 +109,11 @@ function payload(appDir) {
       );
     body.pages = pageFiles(dir);
   }
+  for (const { file } of meta.manifest.screenshots ?? [])
+    (body.pages ??= []).push({
+      path: file,
+      contentBase64: readFileSync(join(appDir, file)).toString("base64"),
+    });
   return body;
 }
 

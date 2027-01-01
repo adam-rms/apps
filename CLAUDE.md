@@ -58,6 +58,8 @@ apps/<name>/          One App. Its folder name is usually its key.
   README.md           What it does, and what it shows about writing an App.
   app.json            Its key, name, description, manifest, its code file and, if it has them,
                       its logo file and the folder of built page files.
+  screenshots/        Images its manifest's `screenshots` name, for its marketplace page. Take them in a
+                      demo organisation, never a real one.
   package.json        Its version (major.minor only: see Versioning) and its own dependencies.
   src/                Its code. The handler file is one ES module with no imports.
   test/               Its tests, run by the root Vitest.

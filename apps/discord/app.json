@@ -101,6 +101,12 @@
           "record": "client"
         }
       ]
-    }
+    },
+    "screenshots": [
+      {
+        "file": "screenshots/project.webp",
+        "caption": "Choose Post to Discord on a project, and the channel hears about its changes"
+      }
+    ]
   }
 }

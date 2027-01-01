@@ -64,6 +64,20 @@
           "page": "floor-plan"
         }
       ]
-    }
+    },
+    "screenshots": [
+      {
+        "file": "screenshots/design.webp",
+        "caption": "A stage laid out from the parts in stock, with its handrails and stairs"
+      },
+      {
+        "file": "screenshots/build-sheet.webp",
+        "caption": "The pick list and build sheet for whoever puts the stage up"
+      },
+      {
+        "file": "screenshots/parts.webp",
+        "caption": "What the stage needs, checked against your stock"
+      }
+    ]
   }
 }

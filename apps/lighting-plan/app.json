@@ -521,6 +521,16 @@
           "page": "venue-plan"
         }
       ]
-    }
+    },
+    "screenshots": [
+      {
+        "file": "screenshots/plan.webp",
+        "caption": "A rig drawn to scale, with its colours, channels and key"
+      },
+      {
+        "file": "screenshots/hookup.webp",
+        "caption": "The channel hookup, made from the plan"
+      }
+    ]
   }
 }

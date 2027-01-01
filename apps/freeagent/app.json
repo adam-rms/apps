@@ -41,6 +41,12 @@
     ],
     "gettingStarted": {
       "text": "Connect to FreeAgent on this page first. Then issue an invoice as usual and the App sends it to FreeAgent as a draft, unless you chose to mark invoices as sent. A panel on each invoice's page shows where it went, and has a button to send one you issued earlier."
-    }
+    },
+    "screenshots": [
+      {
+        "file": "screenshots/invoice.webp",
+        "caption": "An invoice that was sent to FreeAgent, with a link to open it there"
+      }
+    ]
   }
 }

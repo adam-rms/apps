@@ -45,6 +45,12 @@
     ],
     "gettingStarted": {
       "text": "Connect to Xero on this page first. Then issue an invoice as usual and the App sends it to Xero as a draft, unless you chose to approve invoices as they arrive. A panel on each invoice's page shows where it went, and has a button to send one you issued earlier."
-    }
+    },
+    "screenshots": [
+      {
+        "file": "screenshots/invoice.webp",
+        "caption": "An invoice that was sent to Xero, with a link to open it there"
+      }
+    ]
   }
 }
