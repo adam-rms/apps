@@ -1,6 +1,6 @@
 {
   "name": "@adamrms-apps/stage-planner",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Plans a Stairville Tour Stage deck on each project, on the venue's floor plan.",
   "license": "MIT",
