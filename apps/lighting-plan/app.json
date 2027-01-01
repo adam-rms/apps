@@ -508,6 +508,19 @@
           "required": ["record", "uuid", "plan", "steps"]
         }
       }
-    ]
+    ],
+    "gettingStarted": {
+      "text": "Each project has a Lighting plan tab, to draw the show's plan. Each location has one too, for the venue's own plan, such as its house rig, which projects there can start from.",
+      "buttons": [
+        {
+          "label": "Draw a lighting plan",
+          "page": "plan"
+        },
+        {
+          "label": "Draw a venue's plan",
+          "page": "venue-plan"
+        }
+      ]
+    }
   }
 }

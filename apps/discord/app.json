@@ -88,6 +88,19 @@
         "actions": ["startPosting", "stopPosting"],
         "permission": "ASSET_TYPES.UPDATE"
       }
-    ]
+    ],
+    "gettingStarted": {
+      "text": "Choose Post to Discord on a project, client, location, maintenance job, asset or asset type, and the channel hears what happens to it. To post every new project or maintenance job, turn that on in the settings below.",
+      "buttons": [
+        {
+          "label": "Choose a project to post",
+          "record": "project"
+        },
+        {
+          "label": "Choose a client to post",
+          "record": "client"
+        }
+      ]
+    }
   }
 }

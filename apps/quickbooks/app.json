@@ -38,6 +38,9 @@
         "actions": ["sendNow"],
         "permission": "INVOICES.ISSUE"
       }
-    ]
+    ],
+    "gettingStarted": {
+      "text": "Connect to QuickBooks Online on this page first. Then issue an invoice as usual and the App sends it to QuickBooks. A panel on each invoice's page shows where it went, and has a button to send one you issued earlier."
+    }
   }
 }

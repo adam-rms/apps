@@ -51,6 +51,19 @@
           "files": "read-write"
         }
       }
-    ]
+    ],
+    "gettingStarted": {
+      "text": "Each project has a Stage plan tab. Mark which of your asset types are Tour Stage parts there, then lay out a stage. To draw it on the venue's floor plan, add the floor plan to the venue's location first.",
+      "buttons": [
+        {
+          "label": "Plan a stage",
+          "page": "plan"
+        },
+        {
+          "label": "Add a floor plan",
+          "page": "floor-plan"
+        }
+      ]
+    }
   }
 }
