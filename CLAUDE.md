@@ -106,7 +106,7 @@ Some changes need AdamRMS to change first, such as a new bridge method, a new pa
 
 - `npm test` runs every `apps/*/test/**/*.test.ts` with Vitest, in Node.
 - Handlers are tested by calling them directly with a stand-in `ctx` and a stubbed `fetch`: see `test/accounting.ts`. Test what the App sends and what it returns, including when the other service or AdamRMS refuses.
-- The stage planner has no tests of its own yet. `npm run build` type-checks and builds it.
+- The stage planner only has tests for fitting a plan to the screen. `npm run build` type-checks and builds it.
 
 ## Tone of Voice
 

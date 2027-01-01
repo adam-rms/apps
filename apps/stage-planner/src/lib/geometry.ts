@@ -247,3 +247,31 @@ export const snap = (v: number, step: number) => Math.round(v / step) * step;
 export function rot90([x, y]: Pt, [cx, cy]: Pt): Pt {
   return [cx - (y - cy), cy + (x - cx)];
 }
+
+/** How the drawing is shown: pixels per cm, and where the room's origin is on screen. */
+export interface ViewT {
+  s: number;
+  tx: number;
+  ty: number;
+}
+
+/** The view that shows all of a box, centred, with a margin that shrinks when there's little room. */
+export function fitView(
+  b: { x0: number; y0: number; x1: number; y1: number },
+  width: number,
+  height: number,
+): ViewT {
+  const room = (size: number) => size - Math.min(80, size / 4) * 2;
+  const s = Math.max(
+    0.05,
+    Math.min(
+      room(width) / Math.max(100, b.x1 - b.x0),
+      room(height) / Math.max(100, b.y1 - b.y0),
+    ),
+  );
+  return {
+    s,
+    tx: (width - (b.x1 - b.x0) * s) / 2 - b.x0 * s,
+    ty: (height - (b.y1 - b.y0) * s) / 2 - b.y0 * s,
+  };
+}
