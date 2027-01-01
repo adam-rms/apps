@@ -12,19 +12,19 @@
   },
   "dependencies": {
     "@adam-rms/app-bridge": "^1.0.0",
-    "@mantine/core": "^9.8.3",
+    "@mantine/core": "^9.9.2",
     "@mantine/hooks": "^9.8.3",
-    "@mantine/modals": "^9.8.3",
-    "@mantine/notifications": "^9.8.3",
-    "@tabler/icons-react": "^3.55.0",
+    "@mantine/modals": "^9.9.2",
+    "@mantine/notifications": "^9.9.2",
+    "@tabler/icons-react": "^3.62.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.1",
+    "@vitejs/plugin-react": "^6.4.0",
     "typescript": "^6.0.3",
-    "vite": "^8.4.1"
+    "vite": "^8.4.6"
   }
 }
